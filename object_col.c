@@ -257,18 +257,23 @@ void	generate_rotated_entity_for_object(short declared_object_entry)
 
 //SectorX/Y are the two sectors to be tested with the portal.
 //SectorA is the sector which owns the portal (and portal_id shall reference it in that sector's list)
-int		clip_two_sectors_portal(_sector * sctX, _sector * sctY, _sector * sectorA, int portal_id)
+int		clip_two_sectors_portal(int sctXid, int sctYid, int sctAid, int portal_id)
 {
 	
-	nbg_sprintf(0, 0, "Calculating portal coverage...");
+	_sector * sctX = &sectors[sctXid];
+	_sector * sctY = &sectors[sctYid];
+	_sector * sctA = &sectors[sctAid];
+	if(sctX->nbPolygon == 0) return 0;
+	if(sctY->nbPolygon == 0) return 0;
+	if(sctA->nbPortal == 0) return 0;
 	
 	//Step 1: Assemble the portal 
-	int * vt[4] = {sectorA->ent->pol->pntbl[sectorA->ent->pol->pltbl[sectorA->portals[portal_id]].vertices[0]],
-					sectorA->ent->pol->pntbl[sectorA->ent->pol->pltbl[sectorA->portals[portal_id]].vertices[1]],
-					sectorA->ent->pol->pntbl[sectorA->ent->pol->pltbl[sectorA->portals[portal_id]].vertices[2]],
-					sectorA->ent->pol->pntbl[sectorA->ent->pol->pltbl[sectorA->portals[portal_id]].vertices[3]]};
+	int * vt[4] = {sctA->ent->pol->pntbl[sctA->ent->pol->pltbl[sctA->portals[portal_id]].vertices[0]],
+					sctA->ent->pol->pntbl[sctA->ent->pol->pltbl[sctA->portals[portal_id]].vertices[1]],
+					sctA->ent->pol->pntbl[sctA->ent->pol->pltbl[sctA->portals[portal_id]].vertices[2]],
+					sctA->ent->pol->pntbl[sctA->ent->pol->pltbl[sctA->portals[portal_id]].vertices[3]]};
 					
-	int * nm = sectorA->ent->pol->nmtbl[sectorA->portals[portal_id]];
+	int * nm = sctA->ent->pol->nmtbl[sctA->portals[portal_id]];
 	
 	//Step 2: Check which side of the portal sectorX and sectorY are on.
 	
@@ -284,9 +289,7 @@ int		clip_two_sectors_portal(_sector * sctX, _sector * sctY, _sector * sectorA, 
 	int on_portal = 0;
 	for(int i = 0; i < sctX->nbPoint; i++)
 	{
-		int * vertex = sctX->ent->pol->pntbl[sctX->pntbl[i]];		
-		
-		int dot0 = pt_plane_dist_scaled(vertex, nm, port_center);
+		int dot0 = pt_plane_dist_scaled(sctX->ent->pol->pntbl[sctX->pntbl[i]], nm, port_center);
 		
 		sidectX += (dot0 > CLIP_TOLERANCE) ? 1 : (dot0 < -CLIP_TOLERANCE) ? -1 : 0;
 		
@@ -294,22 +297,19 @@ int		clip_two_sectors_portal(_sector * sctX, _sector * sctY, _sector * sectorA, 
 	}
 	sidectX += (sidectX > 0) ? on_portal : (sidectX < 0) ? -on_portal : 0;
 	on_portal = 0;
-	
+	nbg_sprintf(1, 8, "from_sector(%i),to_sector(%i),sideX(%i)", sctXid, sctYid, sidectX);
 	int sidectY = 0;
 	for(int i = 0; i < sctY->nbPoint; i++)
 	{
-		int * vertex = sctY->ent->pol->pntbl[sctY->pntbl[i]];
-		//Simple
-		int dot0 = pt_plane_dist_scaled(vertex, nm, port_center);
+		int dot0 = pt_plane_dist_scaled(sctY->ent->pol->pntbl[sctY->pntbl[i]], nm, port_center);
 		
 		sidectY += (dot0 > CLIP_TOLERANCE) ? 1 : (dot0 < -CLIP_TOLERANCE) ? -1 : 0;
 		
 		on_portal += (JO_ABS(dot0) <= CLIP_TOLERANCE) ? 1 : 0;
-		
 	}
 	sidectY += (sidectY > 0) ? on_portal : (sidectY < 0) ? -on_portal : 0;
 	on_portal = 0;
-	
+	nbg_sprintf(1, 9, "from_sector(%i),to_sector(%i),sideY(%i)", sctXid, sctYid, sidectY);
 	
 
 	int sideSectorY = 0;
@@ -331,7 +331,7 @@ int		clip_two_sectors_portal(_sector * sctX, _sector * sctY, _sector * sectorA, 
 	//In this test, we clip each polygon in every sector by the portal. If a *single* polygon is found which intersects the portal, then that sector can be seen through it.
 	//If both sectors can be seen through it (i.e. both sectors clip INSIDE the portal), then we'd use it to draw between them.
 	
-	int discard = sectorA->ent->pol->maxtbl[sectorA->portals[portal_id]];
+	int discard = sctA->ent->pol->maxtbl[sctA->portals[portal_id]];
 	
 	int visible_sector_x = 0;
 	int visible_sector_y = 0;
@@ -382,6 +382,52 @@ int		clip_two_sectors_portal(_sector * sctX, _sector * sctY, _sector * sectorA, 
 	}
 	if(!visible_sector_y) return 0;
 	
+	unsigned int sctBid = sctA->ent->pol->attbl[sctA->portals[portal_id]].texno;
+	unsigned short marker = (unsigned short)(sctAid | (sctBid << 8));
+	
+	int pvsXtoY = INVALID_SECTOR;
+	for(int i = 0; i < sctX->nbVisible; i++)
+	{
+		if(sctX->pvs[i] == sctYid) pvsXtoY = i;
+	}
+	int pvsYtoX = INVALID_SECTOR;
+	for(int i = 0; i < sctY->nbVisible; i++)
+	{
+		if(sctY->pvs[i] == sctXid) pvsYtoX = i;
+	}
+	
+	if(pvsXtoY == INVALID_SECTOR) return 0;
+	if(pvsYtoX == INVALID_SECTOR) return 0;
+	
+	unsigned short * tpList = sctY->usedPortalList[pvsYtoX];
+	for(int pu = 0; pu < sctY->usedPortalCt[pvsYtoX]; pu++)
+	{
+		if(tpList[pu] == marker)
+		{
+			//(checking if it has this portal already)
+			return 0;
+		}
+	}
+	
+	nbg_sprintf(1, 11, "ptrY(%x),ctY(%i)", tpList, sctY->usedPortalCt[pvsYtoX]);
+	tpList[sctY->usedPortalCt[pvsYtoX]] = marker;
+	sctY->usedPortalCt[pvsYtoX]++;
+	
+	tpList = sctX->usedPortalList[pvsXtoY];
+	for(int pu = 0; pu < sctX->usedPortalCt[pvsXtoY]; pu++)
+	{
+		if(tpList[pu] == marker)
+		{
+			return 0;
+		}
+	}
+
+	nbg_sprintf(1, 10, "ptrX(%x),ctX(%i)", tpList, sctX->usedPortalCt[pvsXtoY]);
+	tpList[sctX->usedPortalCt[pvsXtoY]] = marker;
+	sctX->usedPortalCt[pvsXtoY]++;
+		
+	
+	
 	return 1;
 	
 }
@@ -395,31 +441,30 @@ void *	accumulate_used_portals(void * workAddress)
 	workAddress = align_4(workAddress);
 	unsigned short * writeAddress = (unsigned short *)workAddress;
 	
-
+	nbg_sprintf(0, 0, "Compiling portal coverage...");
 
 	for(int i = 0; i < MAX_SECTORS; i++)
 	{
 		_sector * sctX = &sectors[i];
 		if(sctX->nbVisible <= 0) continue;
-		
+		if(sctX->nbPolygon == 0) continue;
 		//Allocate memory of size nbVisible for usedPortalList and usedPortalCt
 		sctX->usedPortalCt = writeAddress;
-		writeAddress += (sizeof(void*) * sctX->nbVisible);
+		writeAddress += (sizeof(void*) * (sctX->nbVisible+1));
 		sctX->usedPortalList = (unsigned short**)writeAddress;
-		writeAddress += (sizeof(void*) * sctX->nbVisible);
+		writeAddress += (sizeof(void*) * (sctX->nbVisible+1));
 		
 		int total_portals = sctX->nbPortal;
 		for(int j = 0; j < sctX->nbVisible; j++)
 		{
 			int id2 = sctX->pvs[j];
-			if(id2 == i) continue;
 			_sector * sctY = &sectors[id2];
 			total_portals += sctY->nbPortal;
 			sctX->usedPortalCt[j] = 0; //Initialize at zero
-			if(total_portals == 0) continue;
 			//Next, we need to allocate memory for this individual sector pair and store the amount of memory we allocated.
+			//Allocate memory for at least one portal.
 			sctX->usedPortalList[j] = writeAddress;
-			writeAddress += (sizeof(unsigned short) * total_portals);
+			writeAddress += (sizeof(unsigned short) * (sctX->nbVisible+1+total_portals));
 			writeAddress = align_4(writeAddress);
 			//No alignment needed as pointers are four bytes.
 		}
@@ -431,7 +476,7 @@ void *	accumulate_used_portals(void * workAddress)
 	{
 		_sector * sctA = &sectors[i];
 		if(sctA->nbVisible == 0) continue;
-
+		if(sctA->nbPolygon == 0) continue;
 	
 		//Okay, what do we want to do now?
 		//We need to run the clip test for every portal visible between every two potentially visible sectors.
@@ -439,54 +484,15 @@ void *	accumulate_used_portals(void * workAddress)
 		for(int j = 0; j < sctA->nbPortal; j++)
 		{
 			
-			int alias = sctA->portals[j];
-			unsigned int sctAid = i;
-			unsigned int sctBid = sctA->ent->pol->attbl[alias].texno;
-			unsigned short marker = (unsigned short)(sctAid | (sctBid << 8));
-			
 			for(int k = 0; k < sctA->nbVisible; k++)
 			{
-				_sector * sctY = &sectors[sctA->pvs[k]]; 
-				unsigned int sctYid = sctA->pvs[k];
-				
 				//We need every sector to check every other sector visible against its own portals.
 				//We also need every sector to check every other portal potentially visible against every other sector.
-				if(clip_two_sectors_portal(sctA, sctY, sctA, j))
-				{
-					unsigned short * tpList = sctA->usedPortalList[k];
-					tpList[sctA->usedPortalCt[k]] = marker;
-					sctA->usedPortalCt[k]++;
-						for(int p = 0; p < sctY->nbVisible; p++)
-						{
-							if(sctAid == sctY->pvs[p])
-							{
-								tpList = sctY->usedPortalList[p];
-								tpList[sctY->usedPortalCt[p]] = marker;
-								sctY->usedPortalCt[p]++;
-							}
-						}
-				}
-				
+				clip_two_sectors_portal(i, sctA->pvs[k], i, j);
+				_sector * sctY = &sectors[sctA->pvs[k]];
 				for(int h = 0; h < sctY->nbVisible; h++)
 				{
-					_sector * sctX = &sectors[sctY->pvs[h]];
-					
-					if(clip_two_sectors_portal(sctX, sctY, sctA, j))
-					{
-						unsigned short * tpList = sctY->usedPortalList[h];
-						tpList[sctY->usedPortalCt[h]] = marker;
-						sctY->usedPortalCt[h]++;
-							for(int p = 0; p < sctX->nbVisible; p++)
-							{
-								if(sctYid == sctX->pvs[p])
-								{
-									tpList = sctX->usedPortalList[p];
-									tpList[sctX->usedPortalCt[p]] = marker;
-									sctX->usedPortalCt[p]++;
-								}
-							}
-					}
-					
+					clip_two_sectors_portal(sctY->pvs[h], sctA->pvs[k], i, j);
 				}
 			}
 		}
@@ -513,7 +519,7 @@ void *	accumulate_used_portals(void * workAddress)
 //			{
 //				
 //				if(sctY->pvs[y] == i) continue;
-//				if(sctY->usedPortalCt[y] == 0) continue;
+//				if(sctY->usedPortalCt[y] != 0) continue;
 //				//We want to determine a hierachy of viewing from sctX to sctY's potentially visible sector.
 //				//First we need to find if this sector is even visible from sctX.
 //				int vis = 0;

@@ -9,11 +9,8 @@
 
 What's on my development iternerary?
 
--> perf revelation. profiling itself costs a measurable amount of CPU time, even in comparison to tranform and subdivision.
-
--> portal logic needs fix
--> mostly to optimize the number of portals used such that portals that aren't relevant are not used.
-every portal costs substantial CPU time.
+->
+??? wtf is happening with the test map! fixed how it runs. But mednafen gets stuck at portal calculation! What's going on?
 
 	
 -> i think magical knife is more interesting than magical crystal in hand.
@@ -175,7 +172,7 @@ void	p64MapRequest(short levelNo)
 
 void	game_frame(void)
 {
-	*masterIsDoneDrawing = 0;
+	
 	update_gamespeed();
 	master_draw_stats();
 	frame_render_prep();
@@ -265,15 +262,18 @@ void	load_test(void)
 
 
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"SHADOW.GVP", 		HWRAM_ldptr, &shadow,	    GV_SORT_CEN, MODEL_TYPE_NORMAL, NULL);
+	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"LITE.GVP",			HWRAM_ldptr, &entities[4], GV_SORT_CEN, MODEL_TYPE_NORMAL, NULL);
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"VOID.GVP",			HWRAM_ldptr, &entities[3], GV_SORT_CEN, MODEL_TYPE_ANIMATED, NULL);
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"BOX.GVP",			HWRAM_ldptr, &entities[2], GV_SORT_CEN, MODEL_TYPE_NORMAL, NULL);
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"BTNSTN.GVP",		HWRAM_ldptr, &entities[1], GV_SORT_CEN, MODEL_TYPE_NORMAL, NULL);
+
 	
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"TPAK0.GVP",		HWRAM_ldptr, &entities[0], GV_SORT_CEN, MODEL_TYPE_TPACK, NULL);
 		
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"STARSTAN.GVP",		HWRAM_ldptr, &entities[11], GV_SORT_CEN, MODEL_TYPE_BUILDING, &entities[0]);
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"STRAN.GVP",		HWRAM_ldptr, &entities[15], GV_SORT_CEN, MODEL_TYPE_NORMAL, &entities[0]);
-	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"DOOM.GVP",		HWRAM_ldptr, &entities[WORLD_ENTITY_ID], 0, MODEL_TYPE_SECTORED, &entities[0]);
+
+	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"TMAP2.GVP",		HWRAM_ldptr, &entities[WORLD_ENTITY_ID], 0, MODEL_TYPE_SECTORED, &entities[0]);
 	nbg_sprintf(1, 7, "Sectors complete!");
 	// while(1)
 	// {

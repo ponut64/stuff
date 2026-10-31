@@ -81,17 +81,17 @@ void	computeLight(void)
 	
 	color_offset_vdp1_palette(globalColorOffset, &glblLightApply);
 	//Next, set the sun light.
-	//active_lights[0].pop = 1;
-	//active_lights[0].ambient_light = &sun_light[0];
-	//active_lights[0].min_bright = 0;
-	//active_lights[0].bright = 0;
+	active_lights[0].pop = 1;
+	active_lights[0].ambient_light = &sun_light[0];
+	active_lights[0].min_bright = 0;
+	active_lights[0].bright = 0;
 	//////////////////////////////////////////////////////////////////////////////////////
 	//Set a test light at the player's position
-	static int zero_light[3] = {0,0,0};
-	active_lights[0].pop = 1;
-	active_lights[0].ambient_light = &zero_light[0];
-	active_lights[0].min_bright = 0;
-	active_lights[0].bright = 16384;
+	// static int zero_light[3] = {0,0,0};
+	// active_lights[0].pop = 1;
+	// active_lights[0].ambient_light = &zero_light[0];
+	// active_lights[0].min_bright = 0;
+	// active_lights[0].bright = 16384;
 //	active_lights[0].pos[X] = spawned_actors[1].pos[X];
 //	active_lights[0].pos[Y] = spawned_actors[1].pos[Y];
 //	active_lights[0].pos[Z] = spawned_actors[1].pos[Z];
@@ -452,7 +452,7 @@ void	obj_draw_queue(void)
 
 void	scene_draw(void)
 {
-	*timeComm = 0;
+	
 	/////////////////////////////////////////////
 	// Important first-step
 	// Sometimes the master will finish preparing the drawing list while the slave is working on them.
@@ -697,8 +697,8 @@ void	master_draw(void)
 	
 	interim_time = get_time_in_frame();
 	flush_boxes(0);
-	//light_control_loop(); //lit
 	object_control_loop();
+	light_control_loop(); 
 	update_3d_sounds();
 	operate_particles();
 	time_of_object_management = get_time_in_frame() - interim_time;

@@ -483,6 +483,8 @@ void	subdivide_plane(short overwritten_polygon, short num_divisions, short total
 
 void *	preprocess_planes_to_tiles_for_sector(_sector * sct, void * workAddress)
 {
+	
+	nbg_sprintf(0, 0, "Supertiling...");
 	//What we are going to do:
 	//Subdivide every plane in the original mesh, as stored in the mesh, to the subdivision buffers.
 	//When the plane is finished subdividing, we will dump the vertex and polygon buffers to 
@@ -1735,6 +1737,7 @@ for(int i = 0; i < sctV->nbVisible; i++)
 	}
 }
 
+
 for(int  i = (*current_portal_count); i >= 0; i--)
 {
 	_portal * scene_port = &scene_portals[i];
@@ -1785,16 +1788,16 @@ if(intersect_ct)
 }
 
 //int prtc = 0;
-// if(sector_number == 24 || sector_number == 4)
-// {
-	// nbg_sprintf(2, 2, "prts:(%i),intr(%i)", used_port_ct, intersect_ct);
-	// for(int i = 0; i < used_port_ct; i++)
-	// {
-		// nbg_sprintf(2, 3+i, "ptype:(%i),ct(%i)", used_portals[i].type, i);
-		// nbg_sprintf(20, 3+i, "A(%i),B(%i)", used_portals[i].sectorA, used_portals[i].sectorB);
-	// }
-	
-// }
+//if(sector_number == 1)
+//{
+//	nbg_sprintf(2, 2, "prts:(%i),intr(%i)", used_port_ct, intersect_ct);
+//	for(int i = 0; i < used_port_ct; i++)
+//	{
+//		// nbg_sprintf(2, 3+i, "ptype:(%i),ct(%i)", used_portals[i].type, i);
+//		// nbg_sprintf(20, 3+i, "A(%i),B(%i)", used_portals[i].sectorA, used_portals[i].sectorB);
+//	}
+//	nbg_sprintf(2, 5, "prts:(%i),intr(%x)", portListCt, sctV->nbVisible);
+//}
 
 if(viewport_sector == sector_number || (offscreen_portals != used_port_ct) || (adjacent && !adjacent_has_portal) || used_port_ct == 0)
 {

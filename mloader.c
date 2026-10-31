@@ -903,11 +903,12 @@ void * gvLoad3Dmodel(Sint8 * filename, void * startAddress, entity_t * model, un
 
 		workAddress = buildAdjacentSectorList(WORLD_ENTITY_ID, workAddress);
 		
+		workAddress = accumulate_used_portals(workAddress);
 		for(int i = 0; i < MAX_SECTORS; i++)
 		{
 			workAddress = preprocess_planes_to_tiles_for_sector(&sectors[i], workAddress);
 		}
-		workAddress = accumulate_used_portals(workAddress);
+			nbg_sprintf(0, 0, "wuh                                  ...");
 	}
 	
 	//Alignment

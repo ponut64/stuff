@@ -646,7 +646,7 @@ void	light_control_loop(void)
 		// slPrintFX(active_lights[1].pos[Z], slLocate(2, 9+3));
 
 	
-	// nbg_sprintf(2, 10, "(%i) lights", lights_created);
+	nbg_sprintf(2, 10, "(%i) lights", lights_created);
 	// nbg_sprintf(2, 12, "(%i) obj", objUP);
 	
 }

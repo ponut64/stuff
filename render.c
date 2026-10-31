@@ -33,7 +33,7 @@ unsigned short * sectorIsVisible;
 unsigned short * visibleSectors;
 int nearSectorCt = 0;
 
-int dummy[9];
+int dummy[10];
 int * ssh2SentPolys;
 int * msh2SentPolys;
 int * transVerts;
@@ -134,6 +134,8 @@ void	frame_render_prep(void)
 	*dspWasteComm = 0;
 	*current_portal_count = 0;
 	*sectorToDrawFrom = you.curSector;
+	*timeComm = 0;
+	*masterIsDoneDrawing = 0;
 	vert_clip_x = TV_HALF_WIDTH;
 	vert_clip_nx = -TV_HALF_WIDTH;
 	vert_clip_y = TV_HALF_HEIGHT;

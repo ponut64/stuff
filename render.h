@@ -79,7 +79,7 @@
 
 #define FAR_PLANE_DISTANCE	(2048<<16) //The maximum Z allowed. Check with setCommand functions to verify it will fit in 1kb zbuffer.
 
-#define	MAX_DYNAMIC_LIGHTS (2)
+#define	MAX_DYNAMIC_LIGHTS (5)
 
 #define MAX_SPRITES (64)
 

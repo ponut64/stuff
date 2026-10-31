@@ -161,6 +161,15 @@ _sobject ButtonStand = {
 	.effectTimeLimit = 0 //I forgot, conventional use applies to these...
 };
 
+_sobject SmallLight = {
+	.entity_ID = 4,
+	.ext_dat = OBJECT,
+	.light_bright = 16384,
+	.light_y_offset = 0,
+	.effect = 0,
+	.effectTimeLimit = 0
+};
+
 _sobject * objList[OBJECT_ENTRY_CAP];
 
 void	fill_obj_list(void)
@@ -173,6 +182,7 @@ void	fill_obj_list(void)
 	objList[0] = &EmptyBuild;
 	objList[1] = &DestroyBlock;
 	objList[2] = &Block;
+	objList[3] = &SmallLight;
 	objList[11] = &StartStand;
 	objList[12] = &Build00;
 	
