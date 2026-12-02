@@ -575,26 +575,22 @@ void	light_control_loop(void)
 	//First, purge the light list.
 	for(int p = 0; p < MAX_DYNAMIC_LIGHTS; p++)
 	{
-		active_lights[p].pop = 0;
+		scene_lights[p].pop = 0;
 	}
 	//Then, check if any active object, up to the light source limit, should emit a light. If it does, add it to the light list,
 	//given the light_y_offset of the light's source alongside the object's location.
-	unsigned char lights_created = 0;
-	
-	
-	//There is something whacky going on here and I don't like it.
-	// I have had a problem with this code for a long, long time.
-	// I don't know what's going on...
+	//The zero light entry is reserved for the ambient / sun light (or in other cases, a particular sector's light).
+	unsigned char lights_created = 1;
 	
 	///////////////////////////
 	// Test light
 	// DO NOT leave active when pushing live!!!
 	///////////////////////////
-	// active_lights[0].bright = 2000;
-	// active_lights[0].pos[X] = -(160<<16);
-	// active_lights[0].pos[Y] = 60<<16;
-	// active_lights[0].pos[Z] = (100<<16);
-	// active_lights[0].pop = 1;
+	// scene_lights[0].bright = 2000;
+	// scene_lights[0].pos[X] = -(160<<16);
+	// scene_lights[0].pos[Y] = 60<<16;
+	// scene_lights[0].pos[Z] = (100<<16);
+	// scene_lights[0].pop = 1;
 	
 	for(int i = 0; i < MAX_PHYS_PROXY; i++)
 	{
@@ -602,12 +598,12 @@ void	light_control_loop(void)
 			{
 				if(lights_created < MAX_DYNAMIC_LIGHTS)
 				{
-					active_lights[lights_created].pop = 1;
-					active_lights[lights_created].ambient_light = active_lights[0].ambient_light;
-					active_lights[lights_created].bright = dWorldObjects[activeObjects[i]].type.light_bright;
-					active_lights[lights_created].pos[X] = -RBBs[i].pos[X];
-					active_lights[lights_created].pos[Y] = -(RBBs[i].pos[Y] + dWorldObjects[activeObjects[i]].type.light_y_offset);
-					active_lights[lights_created].pos[Z] = -RBBs[i].pos[Z];
+					scene_lights[lights_created].pop = 1;
+					scene_lights[lights_created].ambient_light = scene_lights[0].ambient_light;
+					scene_lights[lights_created].bright = dWorldObjects[activeObjects[i]].type.light_bright;
+					scene_lights[lights_created].pos[X] = -RBBs[i].pos[X];
+					scene_lights[lights_created].pos[Y] = -(RBBs[i].pos[Y] + dWorldObjects[activeObjects[i]].type.light_y_offset);
+					scene_lights[lights_created].pos[Z] = -RBBs[i].pos[Z];
 					lights_created++;
 				} else {
 					///////////////////////////
@@ -616,37 +612,37 @@ void	light_control_loop(void)
 					///////////////////////////
 					for(int j = 0; j < MAX_DYNAMIC_LIGHTS; j++)
 					{
-						POINT newpos = {-active_lights[j].pos[X], -active_lights[j].pos[Y], -active_lights[j].pos[Z]};
+						POINT newpos = {-scene_lights[j].pos[X], -scene_lights[j].pos[Y], -scene_lights[j].pos[Z]};
 						POINT ngpos = {-you.pos[X], -you.pos[Y], -you.pos[Z]};
 						int dist0 = approximate_distance(newpos, ngpos);
 						int dist1 = approximate_distance(RBBs[i].pos, ngpos);
 						if(dist1 < dist0)
 						{
-							active_lights[j].ambient_light = active_lights[0].ambient_light;
-							active_lights[j].bright = dWorldObjects[activeObjects[i]].type.light_bright;
-							active_lights[j].pos[X] = -RBBs[i].pos[X];
-							active_lights[j].pos[Y] = -(RBBs[i].pos[Y] + dWorldObjects[activeObjects[i]].type.light_y_offset);
-							active_lights[j].pos[Z] = -RBBs[i].pos[Z];
+							scene_lights[j].ambient_light = scene_lights[0].ambient_light;
+							scene_lights[j].bright = dWorldObjects[activeObjects[i]].type.light_bright;
+							scene_lights[j].pos[X] = -RBBs[i].pos[X];
+							scene_lights[j].pos[Y] = -(RBBs[i].pos[Y] + dWorldObjects[activeObjects[i]].type.light_y_offset);
+							scene_lights[j].pos[Z] = -RBBs[i].pos[Z];
 						}
 					}
 				}
 				//slPrintFX(0, slLocate(2, 6+));
-				//slPrintFX(active_lights[i].pos[X], slLocate(2, 7 + (i * 3)));
-				//slPrintFX(active_lights[i].pos[Y], slLocate(2, 8 + (i * 3)));
-				//slPrintFX(active_lights[i].pos[Z], slLocate(2, 9 + (i * 3)));
+				//slPrintFX(scene_lights[i].pos[X], slLocate(2, 7 + (i * 3)));
+				//slPrintFX(scene_lights[i].pos[Y], slLocate(2, 8 + (i * 3)));
+				//slPrintFX(scene_lights[i].pos[Z], slLocate(2, 9 + (i * 3)));
 			}
 	}
 	
-		// slPrintFX(active_lights[0].pos[X], slLocate(2, 7));
-		// slPrintFX(active_lights[0].pos[Y], slLocate(2, 8));
-		// slPrintFX(active_lights[0].pos[Z], slLocate(2, 9));
+		// slPrintFX(scene_lights[0].pos[X], slLocate(2, 7));
+		// slPrintFX(scene_lights[0].pos[Y], slLocate(2, 8));
+		// slPrintFX(scene_lights[0].pos[Z], slLocate(2, 9));
 		
-		// slPrintFX(active_lights[1].pos[X], slLocate(2, 7+3));
-		// slPrintFX(active_lights[1].pos[Y], slLocate(2, 8+3));
-		// slPrintFX(active_lights[1].pos[Z], slLocate(2, 9+3));
+		// slPrintFX(scene_lights[1].pos[X], slLocate(2, 7+3));
+		// slPrintFX(scene_lights[1].pos[Y], slLocate(2, 8+3));
+		// slPrintFX(scene_lights[1].pos[Z], slLocate(2, 9+3));
 
 	
-	nbg_sprintf(2, 10, "(%i) lights", lights_created);
+	//nbg_sprintf(2, 10, "(%i) lights", lights_created);
 	// nbg_sprintf(2, 12, "(%i) obj", objUP);
 	
 }

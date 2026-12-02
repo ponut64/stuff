@@ -32,15 +32,12 @@ void	uv_cut(void * file_start, int wx, int yh);
 void	uv_tile(void * source_texture_data, int base_x, int base_y);
 
 void	generate_downscale_texture(int img_x, int img_y, int out_img_x, int out_img_y, unsigned char * img);
-void	replace_downscale_texture(int large_texno, int scaled_texno);
 
 void	color_offset_vdp1_palette(int colorCode, int * run_only_once);
 void	restore_vdp1_palette(void);
 
 void	add_texture_to_vram(int width, int height);
 
-int		new_dithered_texture(int texno_a, int texno_b, int replaced_texture);
-void	make_4way_combined_textures(int start_texture_number, int end_texture_number, int replacement_start);
 Bool	read_pco_in_memory(void * file_start);
 int		read_tex_table_in_memory(void * file_start, int tex_height);
 void	ReplaceTextureTable(void * file_start, int tex_height, int first_replaced_texno);

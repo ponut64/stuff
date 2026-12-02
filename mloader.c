@@ -734,6 +734,8 @@ void * loadGVPLY(void * startAddress, entity_t * model)
 		workAddress += ((unsigned int)workAddress & 1) ? 1 : 0;
 		workAddress += ((unsigned int)workAddress & 2) ? 2 : 0;
 		
+
+		
     return workAddress;
 }
 
@@ -897,6 +899,8 @@ void * gvLoad3Dmodel(Sint8 * filename, void * startAddress, entity_t * model, un
 	model->file_done = true;
 	model->was_loaded_from_CD = true;
 	
+
+	
 	if(model->type == MODEL_TYPE_SECTORED)
 	{
 		workAddress = load_sectors(model, workAddress);		
@@ -910,6 +914,8 @@ void * gvLoad3Dmodel(Sint8 * filename, void * startAddress, entity_t * model, un
 		}
 			nbg_sprintf(0, 0, "wuh                                  ...");
 	}
+	
+
 	
 	//Alignment
 	return align_4(workAddress);

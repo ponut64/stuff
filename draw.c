@@ -81,20 +81,19 @@ void	computeLight(void)
 	
 	color_offset_vdp1_palette(globalColorOffset, &glblLightApply);
 	//Next, set the sun light.
-	active_lights[0].pop = 1;
-	active_lights[0].ambient_light = &sun_light[0];
-	active_lights[0].min_bright = 0;
-	active_lights[0].bright = 0;
+	scene_lights[0].pop = 1;
+	scene_lights[0].ambient_light = &sun_light[0];
+	scene_lights[0].bright = 0;
 	//////////////////////////////////////////////////////////////////////////////////////
 	//Set a test light at the player's position
 	// static int zero_light[3] = {0,0,0};
-	// active_lights[0].pop = 1;
-	// active_lights[0].ambient_light = &zero_light[0];
-	// active_lights[0].min_bright = 0;
-	// active_lights[0].bright = 16384;
-//	active_lights[0].pos[X] = spawned_actors[1].pos[X];
-//	active_lights[0].pos[Y] = spawned_actors[1].pos[Y];
-//	active_lights[0].pos[Z] = spawned_actors[1].pos[Z];
+	// scene_lights[0].pop = 1;
+	// scene_lights[0].ambient_light = &zero_light[0];
+	// scene_lights[0].min_bright = 0;
+	// scene_lights[0].bright = 16384;
+//	scene_lights[0].pos[X] = spawned_actors[1].pos[X];
+//	scene_lights[0].pos[Y] = spawned_actors[1].pos[Y];
+//	scene_lights[0].pos[Z] = spawned_actors[1].pos[Z];
 
 	//glblLightApply = false;
 	//}
@@ -248,6 +247,7 @@ void	player_draw(backgroundAnimation ** refAnim)
 	int luma2 = 0;
 	for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 	{
+		//nbg_sprintf(2, 3+l, "(%i)po", active_lights[l].bright);
 		if(active_lights[l].pop == 1)
 		{
 			relative_light_pos[X] = active_lights[l].pos[X] - you.pos[X];
@@ -468,6 +468,10 @@ void	scene_draw(void)
 	{
 		DBBs[i] = RBBs[i];
 	}
+	for(int i = 0; i < MAX_DYNAMIC_LIGHTS; i++)
+	{
+		active_lights[i] = scene_lights[i];
+	}
 
 	computeLight();
 	slPushMatrix();
@@ -665,7 +669,6 @@ void	master_draw(void)
 	static int extra_time;
 
 	time_of_sectors = get_time_in_frame();
-
 	background_draw();
 	
 	interim_time = get_time_in_frame();
@@ -726,9 +729,9 @@ void	master_draw(void)
 		nbg_sprintf_decimal(34, 9, time_of_object_management);
 		nbg_sprintf_decimal(34, 10, extra_time);
 		nbg_sprintf_decimal(34, 11, time_at_end);
-		nbg_sprintf(29, 6, "MSH2:");
+		nbg_sprintf(29, 6, "MSH2.....");
 		nbg_sprintf(29, 7, "Sctr:");
-		nbg_sprintf(29, 8, "Map:");
+		nbg_sprintf(29, 8, "Draw:");
 		nbg_sprintf(29, 9, "Objs:");
 		nbg_sprintf(29, 10, "Ext:");
 		nbg_sprintf(29, 11, "End:");

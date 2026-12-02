@@ -584,123 +584,6 @@ void	add_texture_to_vram(int width, int height)
 	numTex++;
 }
 
-int		new_dithered_texture(int texno_a, int texno_b, int replaced_texture)
-{
-	//Core concept: Create a new texture, same size as the both textures which also need to be the same size,
-	// with every odd pixel from texture A, and every even pixel from texture B.
-	//
-	// If "replaced_texture" is not zero, it will replace that texture #, instead of making a new one.
-	// If is zero, it will create a new texture.
-	//
-	
-		unsigned char * a_data = (unsigned char *)((unsigned int)(VDP1_VRAM + (pcoTexDefs[texno_a].SRCA<<3)));
-		unsigned char * b_data = (unsigned char *)((unsigned int)(VDP1_VRAM + (pcoTexDefs[texno_b].SRCA<<3)));
-		
-		if(pcoTexDefs[texno_a].SIZE != pcoTexDefs[texno_b].SIZE) return 0; //Unequal texture sizes, exit.
-		//Past this point, we will be writing a new texture. So set it up.
-		
-		int base_x = (pcoTexDefs[texno_a].SIZE & 0x3F00)>>5;
-		int base_y = (pcoTexDefs[texno_a].SIZE & 0xFF);
-		int total_bytes_of_original_texture = base_x * base_y;
-	
-		unsigned char * texture_start;
-		if(replaced_texture == 0)
-		{
-		texture_start = curVRAMptr;
-		pcoTexDefs[numTex].SIZE = pcoTexDefs[texno_a].SIZE;
-		pcoTexDefs[numTex].SRCA = MAP_TO_VRAM((int)curVRAMptr); 
-		curVRAMptr += total_bytes_of_original_texture;
-		numTex++;
-		} else {
-		texture_start = (unsigned char *)(VDP1_VRAM + (pcoTexDefs[replaced_texture].SRCA<<3));
-		}
-		//This is the 50/50 dithering algorithm.
-		//Because all textures will have an even number of pixels per line,
-		//we need to switch which pixel receives data from which source texture each line.
-		//In doing so, we avoid having bars, and disperse the pixels across the texture such that no X or Y lines form.
-			int c = 0;
-		for(int py = 0; py < base_y; py++)
-		{
-			int oddrule = (py & 1) ? 1 : 0;
-			for(int px = 0; px < base_x; px++)
-			{
-				if(oddrule == 1)
-				{
-					texture_start[c] = (c & 1) ? a_data[c] : b_data[c];
-				} else {
-					texture_start[c] = (c & 1) ? b_data[c] : a_data[c];
-				}
-				c++;
-			}
-		}
-	
-		//End
-		return numTex-1;
-}
-
-void	make_4way_combined_textures(int start_texture_number, int end_texture_number, int replacement_start)
-{
-	// If replacement_start is non-zero, texture replacement will start at that number.
-	// If replacement is zero, new textures will be made instead.
-	for(int t = start_texture_number; t < end_texture_number; t++)
-	{
-		unsigned char * source_texture_data = (unsigned char *)((unsigned int)(VDP1_VRAM + (pcoTexDefs[t].SRCA<<3)));
-		unsigned char * readByte = source_texture_data;
-		int base_x = (pcoTexDefs[t].SIZE & 0x3F00)>>5;
-		int base_y = (pcoTexDefs[t].SIZE & 0xFF);
-		int total_bytes_of_original_texture = base_x * base_y;
-		int readPoint = 0;
-		int write_point = 0;
-		unsigned char * texture_start;
-		if(replacement_start == 0)
-		{
-		texture_start = curVRAMptr;
-		pcoTexDefs[numTex].SIZE = pcoTexDefs[t].SIZE;
-		pcoTexDefs[numTex].SRCA = MAP_TO_VRAM((int)curVRAMptr); 
-		curVRAMptr += total_bytes_of_original_texture;
-		numTex++;
-		} else {
-		texture_start = (unsigned char *)(VDP1_VRAM + (pcoTexDefs[replacement_start].SRCA<<3));
-		replacement_start++;
-		}
-		//CORE CONCEPT: Get a copy of the texture, written in (base_x>>1) and (base_y>>1) size.
-		//This copy is a downscale.
-		//Then copy that to this texture, four times.
-		/*
-		GETTING DOWNSCALE
-		*/
-		for(int j = 0; j < (base_y>>1); j++)
-		{
-			for(int w = 0; w < (base_x>>1); w++)
-			{
-			readPoint = (j * base_x * 2) + (w * 2);
-			dirty_buf[write_point] = readByte[readPoint];
-			write_point++;
-			}
-		}
-		/*
-		WRITING DOWNSCALE 4 TIMES
-		COMPLICATION: We have to write each scanline of the downscaled texture twice.
-		COMPLICATION: We have to then write those, twice over!
-		*/
-		for(int j = 0; j < 2; j++)
-		{
-			for(int w = 0; w < (base_y>>1); w++)
-			{
-				for(int v = 0; v < (base_x>>1); v++)
-				{
-					*texture_start++ = dirty_buf[(w * (base_x>>1)) + v];
-				}
-				for(int v = 0; v < (base_x>>1); v++)
-				{
-					*texture_start++ = dirty_buf[(w * (base_x>>1)) + v];
-				}
-			}
-		}
-		
-	}
-}
-
 /// Special note: the source image width is hard-coded as 64 here
 void	select_and_cut_from_64xH(int * sel_sz, int * sel_min, unsigned char * img, unsigned char * sel_img)
 {
@@ -723,6 +606,48 @@ void	select_and_cut_from_64xH(int * sel_sz, int * sel_min, unsigned char * img, 
 	
 }
 
+
+void	generate_rotated_texture(short texno)
+{
+	//From a source texture number, the SIZE shall be extracted, and the entry be registered in an equal length list for the 90 degree rotated ones.
+	
+	unsigned char * imgData = (unsigned char *)(VDP1_VRAM + (pcoTexDefs[texno].SRCA<<3));
+	unsigned char * newImg = (unsigned char *)curVRAMptr;
+	short img_x = (pcoTexDefs[texno].SIZE>>8)<<3;
+	short img_y = pcoTexDefs[texno].SIZE & 0xFF;
+	
+ 	unsigned short pixel[65][65];
+	//Okay, so we have img->pixel as the upright image.
+	//Now we want to rotate it by 90 degrees clockwise (to the right).
+	//In this case, +X becomes -Y. The first line becomes the last column.
+	short ro_x = img_y;
+	short ro_y = img_x;
+	for(short x = 0; x < img_x; x++)
+	{
+		for(short y = 0; y < img_y; y++)
+		{
+			pixel[x][y] = imgData[(y * img_x)+x];
+			
+		}
+	}
+	
+	for(short x = 0; x < ro_x; x++)
+	{
+		for(short y = 0; y < ro_y; y++)
+		{
+			short read_x = (ro_x-1) - x;
+			newImg[(y * ro_x) + x] = pixel[y][read_x];
+			
+		}
+	}
+	r90TexDefs[texno].SIZE = ((ro_x)<<5) | ro_y;
+	r90TexDefs[texno].SRCA = MAP_TO_VRAM((int)curVRAMptr);
+	
+	curVRAMptr += ro_x * ro_y;
+	
+}
+
+
 void	generate_downscale_texture(int img_x, int img_y, int out_img_x, int out_img_y, unsigned char * img)
 {
 	FIXED x_pixel_scale = fxdiv(img_x<<16, out_img_x<<16);
@@ -732,7 +657,8 @@ void	generate_downscale_texture(int img_x, int img_y, int out_img_x, int out_img
 	
 	pcoTexDefs[numTex].SIZE = ((out_img_x<<5) | (out_img_y));
 	pcoTexDefs[numTex].SRCA = MAP_TO_VRAM((int)curVRAMptr); 
-	numTex++;
+	
+
 	
 	for(int p = 0; p < total_out_pix; p++)
 	{
@@ -747,37 +673,12 @@ void	generate_downscale_texture(int img_x, int img_y, int out_img_x, int out_img
 		*curVRAMptr++ = img[pix_read_pt];
 	}
 	
-}
-
-void	replace_downscale_texture(int large_texno, int scaled_texno)
-{
-	
-	int lrg_x = (pcoTexDefs[large_texno].SIZE & 0x3F00)>>5;
-	int lrg_y = (pcoTexDefs[large_texno].SIZE & 0xFF);
-	
-	int scl_x = (pcoTexDefs[scaled_texno].SIZE & 0x3F00)>>5;
-	int scl_y = (pcoTexDefs[scaled_texno].SIZE & 0xFF);
-	
-	FIXED x_pixel_scale = fxdiv(lrg_x<<16, scl_x<<16);
-	FIXED y_pixel_scale = fxdiv(lrg_y<<16, scl_y<<16);
-	int total_out_pix = scl_x * scl_y;
-	int pix_read_pt = 0;
-	
-	unsigned char * readByte = (unsigned char *)((unsigned int)(VDP1_VRAM + (pcoTexDefs[large_texno].SRCA<<3)));
-	unsigned char * writeByte = (unsigned char *)((unsigned int)(VDP1_VRAM + (pcoTexDefs[scaled_texno].SRCA<<3)));
-	
-	for(int p = 0; p < total_out_pix; p++)
+	if(out_img_x == 8 && out_img_y == 8)
 	{
-		int numY = p / (scl_x);
-		int numX = p - (numY * (scl_x));
-
-		int sample_y = (numY * y_pixel_scale)>>16;
-		int sample_x = (numX * x_pixel_scale)>>16;
-		if(sample_y > lrg_y) sample_y = lrg_y;
-		if(sample_x > lrg_x) sample_x = lrg_x;
-		pix_read_pt = (sample_y * lrg_x) + sample_x;
-		*writeByte++ = readByte[pix_read_pt];
+		generate_rotated_texture(numTex);
 	}
+	
+	numTex++;
 	
 }
 
@@ -1764,7 +1665,7 @@ Would be possible to patch in support for arbitrary heights, but width of 64 or 
 	}
 	
 	/* Sixteenths */
-	/*
+	/* what the hell is this first graph? making a texture for every pixel?
 	1	5	9	13	17	21	25	29
 	2	6	10	14	18	22	26	30
 	3	7	11	15	19	23	27	31
@@ -1787,19 +1688,23 @@ Would be possible to patch in support for arbitrary heights, but width of 64 or 
 	for(int i = 0; i < 16; i++)
 	{
 		pcoTexDefs[numTex].SIZE = ((8<<5) | (8));
-		pcoTexDefs[numTex].SRCA = pcoTexDefs[horieighth_texno[i]].SRCA; 
+		pcoTexDefs[numTex].SRCA = pcoTexDefs[horieighth_texno[i]].SRCA;
+		generate_rotated_texture(numTex);
 		numTex++;
 		//Step ahead a quarter the size of the texture
 		pcoTexDefs[numTex].SIZE = ((8<<5) | (8));
 		pcoTexDefs[numTex].SRCA = (pcoTexDefs[horieighth_texno[i]].SRCA) + (8 * 1); //"1" being "8>>3" 
+		generate_rotated_texture(numTex);
 		numTex++;
 		//Step ahead a quarter the size of the texture
 		pcoTexDefs[numTex].SIZE = ((8<<5) | (8));
 		pcoTexDefs[numTex].SRCA = (pcoTexDefs[horieighth_texno[i]].SRCA) + (16 * 1); //"1" being "8>>3" 
+		generate_rotated_texture(numTex);
 		numTex++;
 		//Step ahead a quarter the size of the texture
 		pcoTexDefs[numTex].SIZE = ((8<<5) | (8));
 		pcoTexDefs[numTex].SRCA = (pcoTexDefs[horieighth_texno[i]].SRCA) + (24 * 1); //"1" being "8>>3" 
+		generate_rotated_texture(numTex);
 		numTex++;
 	}
 		

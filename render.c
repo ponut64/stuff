@@ -12,7 +12,9 @@ vertex_t __attribute__ ((aligned (8))) ssh2VertArea[MAX_SSH2_ENTITY_VERTICES+1];
 vertex_t __attribute__ ((aligned (8))) msh2VertArea[MAX_MSH2_ENTITY_VERTICES+1];
 _sprite sprWorkList[MAX_SPRITES];
 paletteCode * pcoTexDefs; //Defined with a LWRAM address in lwram.c
-point_light light_host[MAX_DYNAMIC_LIGHTS];
+paletteCode * r90TexDefs;
+point_light light_host[MAX_DYNAMIC_LIGHTS<<1];
+point_light * scene_lights;
 point_light * active_lights;
 
 //Just a debug list, not a hard limit.
@@ -113,7 +115,8 @@ void	init_render_area(short desired_horizontal_fov)
 	masterIsDoneDrawing = (int *)(((unsigned int)&dummy[6])|UNCACHE);
 	sectorToDrawFrom = (int *)(((unsigned int)&dummy[7])|UNCACHE);
 	dspWasteComm = (int *)(((unsigned int)&dummy[8])|UNCACHE);
-	active_lights = (point_light *)(((unsigned int)&light_host[0])|UNCACHE);
+	scene_lights = (point_light *)(((unsigned int)&light_host[0]));
+	active_lights = (point_light *)(((unsigned int)&light_host[MAX_DYNAMIC_LIGHTS]));
 	used_portals = (_portal *)(((unsigned int)&used_portal_host[0])|UNCACHE);
 	scene_portals = (_portal *)(((unsigned int)&scene_portal_host[0])|UNCACHE);
 	

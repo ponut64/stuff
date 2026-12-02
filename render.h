@@ -314,7 +314,9 @@ extern int * masterIsDoneDrawing;
 extern int * sectorToDrawFrom;
 extern int * dspWasteComm;
 extern paletteCode * pcoTexDefs;
+extern paletteCode * r90TexDefs;
 
+extern point_light * scene_lights;
 extern point_light * active_lights;
 
 extern int baseAsciiTexno;

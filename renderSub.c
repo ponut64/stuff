@@ -1119,7 +1119,7 @@ void	plane_rendering_with_subdivision(entity_t * ent, MATRIX * msMatrix)
 	
 	for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 	{
-		if(active_lights[l].pop == 1)
+		if(active_lights[l].pop == 1 && active_lights[l].bright)
 		{
 			relative_light_pos[X] = -active_lights[l].pos[X] - mesh_position[X];
 			relative_light_pos[Y] = -active_lights[l].pos[Y] - mesh_position[Y];
@@ -1354,7 +1354,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		luma = 0;
 		for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 		{
-			if(active_lights[l].pop == 1)
+			if(active_lights[l].pop == 1 && active_lights[l].bright)
 			{
 				//This should be tabled for speed.
 				//A 3D relative pos table should be used. 
@@ -1841,7 +1841,7 @@ run_winder_prog(sct->nbTileVert, &used_port_ct, (void*)sct->scrnspace_tvtbl);
 	
 	for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 	{
-		if(active_lights[l].pop == 1)
+		if(active_lights[l].pop == 1 && active_lights[l].bright)
 		{
 			relative_light_pos[X] = -active_lights[l].pos[X];
 			relative_light_pos[Y] = -active_lights[l].pos[Y];
@@ -2103,6 +2103,10 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		for(int j = 0; j < sub_poly_cnt; j++)
 		{
 			transPolys[0]++;
+			
+			/////////////////////////////////////////////////////
+			// Normal set (no testing used)
+			/////////////////////////////////////////////////////
 			ptv[0] = &ssh2VertArea[subdivided_polygons[j][0]];
 			ptv[1] = &ssh2VertArea[subdivided_polygons[j][1]];
 			ptv[2] = &ssh2VertArea[subdivided_polygons[j][2]];
@@ -2119,11 +2123,35 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			((ptv[0]->pnt[Z] + ptv[1]->pnt[Z] + ptv[2]->pnt[Z] + ptv[3]->pnt[Z])>>2))>>1;
 		
 			if(zDepthTgt < NEAR_PLANE_DISTANCE || zDepthTgt > FAR_PLANE_DISTANCE) continue;
+			
+
 			///////////////////////////////////////////
 			// These use UV-cut textures now, so it's like this.
 			///////////////////////////////////////////
 			specific_texture = texno_offset + used_textures[j];
 			specific_texture = (flags & GV_FLAG_ANIM) ? mesh->attbl[alias].texno : specific_texture;
+			//////////////////////////////////////////////////////////////
+			// Span Testing Polygons to have it draw fewer spans. This optimization seems to be needed only on small texels. In this case, we are only applying it to 8x8.
+			// When we apply the rotation to an affected polygon, we need to make sure we assign it an pre-anti-rotated texture.
+			// We can only afford to do this for 8x8 textures, or else we run out of VRAM.
+			//////////////////////////////////////////////////////////////
+			register int used_size = pcoTexDefs[specific_texture].SIZE;
+			register int used_srca = pcoTexDefs[specific_texture].SRCA;
+			if(used_size == 0x108)
+				{
+				int spanSetA = JO_MAX(JO_MAX(ptv[2]->pnt[X] - ptv[1]->pnt[X], ptv[2]->pnt[Y] - ptv[1]->pnt[Y]), JO_MAX(ptv[0]->pnt[X] - ptv[3]->pnt[X], ptv[0]->pnt[Y] - ptv[3]->pnt[Y]));
+				int spanSetB = JO_MAX(JO_MAX(ptv[1]->pnt[X] - ptv[0]->pnt[X], ptv[1]->pnt[Y] - ptv[0]->pnt[Y]), JO_MAX(ptv[3]->pnt[X] - ptv[2]->pnt[X], ptv[3]->pnt[Y] - ptv[2]->pnt[Y]));
+				if(spanSetA > spanSetB)
+				{
+					ptv[4] = ptv[3];
+					ptv[3] = ptv[2];
+					ptv[2] = ptv[1];
+					ptv[1] = ptv[0];
+					ptv[0] = ptv[4];
+					used_size = r90TexDefs[specific_texture].SIZE;
+					used_srca = r90TexDefs[specific_texture].SRCA;
+				}
+			}
 			///////////////////////////////////////////
 			// Flipping polygon such that vertice 0 is on-screen, or disable pre-clipping
 			// Subdivided polygon drawing is incompatible with flip in the draw command; to flip, rotate the polygon.
@@ -2138,7 +2166,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			luma = 0;
 			for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 			{
-				if(active_lights[l].pop == 1)
+				if(active_lights[l].pop == 1 && active_lights[l].bright)
 				{
 					//This should be tabled for speed.
 					//A 3D relative pos table should be used. 
@@ -2183,7 +2211,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			
 			ssh2SetCommand(ptv[0]->pnt, ptv[1]->pnt, ptv[2]->pnt, ptv[3]->pnt,
 			usedCMDCTRL | flip, (VDP1_BASE_PMODE | vdp1_flags) | pclp, //Reads flip value, mesh enable, and msb bit
-			pcoTexDefs[specific_texture].SRCA, colorBank | cue, pcoTexDefs[specific_texture].SIZE, 0, zDepthTgt);
+			used_srca, colorBank | cue, used_size, 0, zDepthTgt);
 		}
 	
 	}
