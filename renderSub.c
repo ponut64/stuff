@@ -225,7 +225,7 @@ short	texture_rules[4]		= {16, 16, 16, 0};
 // big performance nob.
 int		z_rules[4]				= {512<<16, 256<<16, 128<<16, 0};
 
-int		clip_settings[7] = {TV_HALF_WIDTH, -TV_HALF_WIDTH, TV_HALF_HEIGHT, -TV_HALF_WIDTH, SUBDIVISION_NEAR_PLANE, 0, 0};
+int		clip_settings[7] = {TV_HALF_WIDTH, -TV_HALF_WIDTH, TV_HALF_HEIGHT, -TV_HALF_HEIGHT, SUBDIVISION_NEAR_PLANE, 0, 0};
 //								0					4			8				12					16			   20,24
 typedef struct {
 	FIXED * ptv[4]; //ptv[0] is byte 0, ptv[1] is byte 4, ptv[2] is byte 8, ptv[3] is byte 12
@@ -1270,7 +1270,12 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		ssh2VertArea[3].pnt[X] = ptv[3]->pnt[X];
 		ssh2VertArea[3].pnt[Y] = ptv[3]->pnt[Y];
 		ssh2VertArea[3].pnt[Z] = ptv[3]->pnt[Z];
-		ssh2VertArea[0].clipFlag = 0;
+		//So this is only to cover in case this vertex had a stale clip flag, in order to ensure that the polygon gets drawn.
+		//However, setting it to 0 is dumb. It should not be zero, as these clip flags are factors in determining the optimal way to draw it.
+		ssh2VertArea[0].clipFlag = ptv[0]->clipFlag;
+		ssh2VertArea[1].clipFlag = ptv[1]->clipFlag;
+		ssh2VertArea[2].clipFlag = ptv[2]->clipFlag;
+		ssh2VertArea[3].clipFlag = ptv[3]->clipFlag;
 		//Because I fucked up when transcribing the texture tables, we gotta -1.
 		used_textures[0] -= 1;
 		//Subdivision disabled end stub
@@ -1313,12 +1318,14 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	//
 	///////////////////////////////////////////
 	if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
+	transPolys[0] += sub_poly_cnt;
+	int lcl_snt_ply = ssh2SentPolys[0];
 	//Used to account for the texture # being offset when UV cut textures are generated
 	int texno_offset = ((mesh->attbl[i].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[i].texno;
 	unsigned short usedCMDCTRL = (flags & GV_FLAG_POLYLINE) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
+	int baseLuma = fxdot(mesh->nmtbl[i], active_lights[0].ambient_light) + active_lights[0].min_bright;
 	for(int j = 0; j < sub_poly_cnt; j++)
 	{
-		transPolys[0]++;
 		ptv[0] = &ssh2VertArea[subdivided_polygons[j][0]];
 		ptv[1] = &ssh2VertArea[subdivided_polygons[j][1]];
 		ptv[2] = &ssh2VertArea[subdivided_polygons[j][2]];
@@ -1340,9 +1347,30 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		///////////////////////////////////////////
 		specific_texture = texno_offset + used_textures[j];
 		specific_texture = (flags & GV_FLAG_ANIM) ? mesh->attbl[i].texno : specific_texture;
+		//////////////////////////////////////////////////////////////
+		// Span Testing Polygons to have it draw fewer spans. This optimization seems to be needed only on small texels. In this case, we are only applying it to 8x8.
+		// When we apply the rotation to an affected polygon, we need to make sure we assign it an pre-anti-rotated texture.
+		// We can only afford to do this for 8x8 textures, or else we run out of VRAM.
+		//////////////////////////////////////////////////////////////
+		register int used_size = pcoTexDefs[specific_texture].SIZE;
+		register int used_srca = pcoTexDefs[specific_texture].SRCA;
+		if(used_size == 0x108)
+			{
+			int spanSetA = JO_MAX(JO_MAX(ptv[2]->pnt[X] - ptv[1]->pnt[X], ptv[2]->pnt[Y] - ptv[1]->pnt[Y]), JO_MAX(ptv[0]->pnt[X] - ptv[3]->pnt[X], ptv[0]->pnt[Y] - ptv[3]->pnt[Y]));
+			int spanSetB = JO_MAX(JO_MAX(ptv[1]->pnt[X] - ptv[0]->pnt[X], ptv[1]->pnt[Y] - ptv[0]->pnt[Y]), JO_MAX(ptv[3]->pnt[X] - ptv[2]->pnt[X], ptv[3]->pnt[Y] - ptv[2]->pnt[Y]));
+			if(spanSetA > spanSetB)
+			{
+				ptv[4] = ptv[3];
+				ptv[3] = ptv[2];
+				ptv[2] = ptv[1];
+				ptv[1] = ptv[0];
+				ptv[0] = ptv[4];
+				used_size = r90TexDefs[specific_texture].SIZE;
+				used_srca = r90TexDefs[specific_texture].SRCA;
+			}
+		}
 		///////////////////////////////////////////
 		// Flipping polygon such that vertice 0 is on-screen, or disable pre-clipping
-		// Polygon subdivision is incompatible with flipping the texture; to do that, you have to rotate the plane.
 		///////////////////////////////////////////
 		flip = 0;
 		preclipping(ptv, &flip, &pclp);
@@ -1351,7 +1379,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		// Using some approximation of an inverse squared law
 		// The position of the polygon is treated as the average of points 0 and 2.
 		///////////////////////////////////////////
-		luma = 0;
+		luma = baseLuma;
 		for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 		{
 			if(active_lights[l].pop == 1 && active_lights[l].bright)
@@ -1377,12 +1405,9 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 			}
 		//	if(luma > 0) break; // Early exit
 		}
-	
 		luma = (luma < 0) ? 0 : luma; 
-		luma += fxdot(mesh->nmtbl[i], active_lights[0].ambient_light);
 		//If the plane is dual-plane, add the absolute luma, instead of the signed luma.
 		luma = (dual_plane) ? JO_ABS(luma) : luma;
-		luma += active_lights[0].min_bright; 
 		determine_colorbank(&colorBank, &luma);
 		//Shift the color bank code to the appropriate bits
 		colorBank<<=6;
@@ -1396,11 +1421,35 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		//depth cueing experiments
 		depth_cueing(&zDepthTgt, &cue);
 		
-      ssh2SetCommand(ptv[0]->pnt, ptv[1]->pnt, ptv[2]->pnt, ptv[3]->pnt,
-		usedCMDCTRL | flip, (VDP1_BASE_PMODE | flags) | pclp, //Reads flip value, mesh enable, and msb bit
-		pcoTexDefs[specific_texture].SRCA, colorBank | cue, pcoTexDefs[specific_texture].SIZE, 0, zDepthTgt);
+		////////////////////////////////////////////////////////////////////////////////////
+		// SSH2 Set Command
+		////////////////////////////////////////////////////////////////////////////////////
+		SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lcl_snt_ply + MAX_MSH2_SENT_POLYS];
+		lcl_snt_ply++;
+		
+		user_sprite->CTRL = usedCMDCTRL | flip;
+		user_sprite->LINK = 0x3000;
+		user_sprite->PMOD = (VDP1_BASE_PMODE | flags) | pclp;
+		user_sprite->SRCA = used_srca; //TEXTURE ADDRESS IN VDP1 VRAM
+		user_sprite->COLR = colorBank | cue; //COLOR BANK CODE IN COLOR BANK MODES, DRAW COLOR IN UNTEXTURED MODES, LUT ADDRESS IN CL16LK, IGNORED RGB
+		user_sprite->SIZE = used_size; //VALID FOR TEXTURE DRAW COMMANDS
+		user_sprite->GRDA = 0;
+		
+		user_sprite->XA=ptv[0]->pnt[X];
+		user_sprite->YA=ptv[0]->pnt[Y];
+		user_sprite->XB=ptv[1]->pnt[X];
+		user_sprite->YB=ptv[1]->pnt[Y];
+		user_sprite->XC=ptv[2]->pnt[X];
+		user_sprite->YC=ptv[2]->pnt[Y];
+		user_sprite->XD=ptv[3]->pnt[X];
+		user_sprite->YD=ptv[3]->pnt[Y];
+		user_sprite->DMMY=(zDepthTgt>>17);
+		
+		Uint32 ** Zentry = (Uint32**)(Zbuffer + (128 + ((user_sprite->DMMY>>3)))*4  ); //Get Z distance as entry into Z buffer
+		user_sprite->NEXT=*Zentry; //Link current polygon to last entry at that Z distance in Zbuffer
+		*Zentry=(void*)user_sprite; //Make last entry at that Z distance this entry
 	}
-
+	ssh2SentPolys[0] = lcl_snt_ply;
 }
 	//////////////////////////////////////////////////////////////
 	// Planar polygon subdivision rendering end stub
@@ -1969,9 +2018,12 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			ssh2VertArea[3].pnt[X] = ptv[3]->pnt[X];
 			ssh2VertArea[3].pnt[Y] = ptv[3]->pnt[Y];
 			ssh2VertArea[3].pnt[Z] = ptv[3]->pnt[Z];
-			//We only need to set one clip flag to prevent it from being decimated.
-			//We already know the polygon is on-screen from earlier.
-			ssh2VertArea[0].clipFlag = 0;
+			//So this is only to cover in case this vertex had a stale clip flag, in order to ensure that the polygon gets drawn.
+			//However, setting it to 0 is dumb. It should not be zero, as these clip flags are factors in determining the optimal way to draw it.
+			ssh2VertArea[0].clipFlag = ptv[0]->clipFlag;
+			ssh2VertArea[1].clipFlag = ptv[1]->clipFlag;
+			ssh2VertArea[2].clipFlag = ptv[2]->clipFlag;
+			ssh2VertArea[3].clipFlag = ptv[3]->clipFlag;
 			//Because I fucked up when transcribing the texture tables, we gotta -1.
 			used_textures[0] = mesh->attbl[alias].uv_id - 1;
 			//Subdivision disabled end stub
@@ -2100,6 +2152,8 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		//
 		///////////////////////////////////////////
 		if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
+		int baseLuma = fxdot(mesh->nmtbl[alias], active_lights[0].ambient_light) + active_lights[0].min_bright;
+		int lcl_snt_ply = ssh2SentPolys[0];
 		for(int j = 0; j < sub_poly_cnt; j++)
 		{
 			transPolys[0]++;
@@ -2154,7 +2208,6 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			}
 			///////////////////////////////////////////
 			// Flipping polygon such that vertice 0 is on-screen, or disable pre-clipping
-			// Subdivided polygon drawing is incompatible with flip in the draw command; to flip, rotate the polygon.
 			///////////////////////////////////////////
 			flip = 0;
 			preclipping(ptv, &flip, &pclp);
@@ -2163,7 +2216,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			// Using some approximation of an inverse squared law
 			// The position of the polygon is treated as the average of points 0 and 2.
 			///////////////////////////////////////////
-			luma = 0;
+			luma = baseLuma;
 			for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 			{
 				if(active_lights[l].pop == 1 && active_lights[l].bright)
@@ -2189,13 +2242,9 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 				}
 			//	if(luma > 0) break; // Early exit
 			}
-	
 			luma = (luma < 0) ? 0 : luma; 
-
-			luma += fxdot(mesh->nmtbl[alias], active_lights[0].ambient_light);
 			//If the plane is dual-plane, add the absolute luma, instead of the signed luma.
 			luma = (dual_plane) ? JO_ABS(luma) : luma;
-			luma += active_lights[0].min_bright; 
 			determine_colorbank(&colorBank, &luma);
 			//Shift the color bank code to the appropriate bits
 			colorBank<<=6;
@@ -2208,12 +2257,39 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			
 			//depth cueing experiments
 			depth_cueing(&zDepthTgt, &cue);
+			////////////////////////////////////////////////////////////////////////////////////
+			// SSH2 Set Command
+			////////////////////////////////////////////////////////////////////////////////////
+			SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lcl_snt_ply + MAX_MSH2_SENT_POLYS];
+			lcl_snt_ply++;
 			
-			ssh2SetCommand(ptv[0]->pnt, ptv[1]->pnt, ptv[2]->pnt, ptv[3]->pnt,
-			usedCMDCTRL | flip, (VDP1_BASE_PMODE | vdp1_flags) | pclp, //Reads flip value, mesh enable, and msb bit
-			used_srca, colorBank | cue, used_size, 0, zDepthTgt);
+			user_sprite->CTRL = usedCMDCTRL | flip;
+			user_sprite->LINK = 0x3000;
+			user_sprite->PMOD = (VDP1_BASE_PMODE | vdp1_flags) | pclp;
+			user_sprite->SRCA = used_srca; //TEXTURE ADDRESS IN VDP1 VRAM
+			user_sprite->COLR = colorBank | cue; //COLOR BANK CODE IN COLOR BANK MODES, DRAW COLOR IN UNTEXTURED MODES, LUT ADDRESS IN CL16LK, IGNORED RGB
+			user_sprite->SIZE = used_size; //VALID FOR TEXTURE DRAW COMMANDS
+			user_sprite->GRDA = 0;
+			
+			user_sprite->XA=ptv[0]->pnt[X];
+			user_sprite->YA=ptv[0]->pnt[Y];
+			user_sprite->XB=ptv[1]->pnt[X];
+			user_sprite->YB=ptv[1]->pnt[Y];
+			user_sprite->XC=ptv[2]->pnt[X];
+			user_sprite->YC=ptv[2]->pnt[Y];
+			user_sprite->XD=ptv[3]->pnt[X];
+			user_sprite->YD=ptv[3]->pnt[Y];
+			user_sprite->DMMY=(zDepthTgt>>17);
+			
+			/**Important : Only the slave CPU is allowed to read/write the z sort buffer**/
+			//IMPORTANT: We have to use the "far" screen. This is the "128". Why? Someone got angry when I asked why...
+			//CRITICAL!! You MUST change sl_def to include the SPRITE_T structure. It is the same as SPRITE except with a Uint32 pointer, NEXT.
+			//You must also change SpriteBuf and SpriteBuf2 to be of SPRITE_T * type.
+			Uint32 ** Zentry = (Uint32**)(Zbuffer + (128 + ((user_sprite->DMMY>>3)))*4  ); //Get Z distance as entry into Z buffer
+			user_sprite->NEXT=*Zentry; //Link current polygon to last entry at that Z distance in Zbuffer
+			*Zentry=(void*)user_sprite; //Make last entry at that Z distance this entry
 		}
-	
+		ssh2SentPolys[0] = lcl_snt_ply;
 	}
 
 }
