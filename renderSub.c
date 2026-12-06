@@ -1323,7 +1323,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	// j = subdivided polygon index
 	//
 	///////////////////////////////////////////
-	if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
+	if(lclSentPoly + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
 	lclTransPoly += sub_poly_cnt;
 	//Used to account for the texture # being offset when UV cut textures are generated
 	int texno_offset = ((mesh->attbl[i].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[i].texno;
@@ -1962,30 +1962,28 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		ptv[3] = &screenspace_verts[tile->vertices[3]];
 
 		//////////////////////////////////////////////////////////////
-		// This looks ugly, but I'm surprised it works... this is pretty efficient.
-		// (Hypothetically, anyway; that address calculation is probably pretty ugly)
-		if(used_port_ct)
-		{
-			volatile int * flag0 = (volatile int *)(((unsigned int)&ptv[0]->clipFlag)|UNCACHE);
-			volatile int * flag1 = (volatile int *)(((unsigned int)&ptv[1]->clipFlag)|UNCACHE);
-			volatile int * flag2 = (volatile int *)(((unsigned int)&ptv[2]->clipFlag)|UNCACHE);
-			volatile int * flag3 = (volatile int *)(((unsigned int)&ptv[3]->clipFlag)|UNCACHE);
-			volatile int check;
-			do{
-				check = *flag0 & *flag1 & *flag2 & *flag3;
-			}while((!(check & DSP_CLIP_CHECK)));
-			//Processing:
-			//The DSP applies clipFlags on a per-portal basis.
-			//What we want to do is clip the polygon out only if it is outside of *all* portals on the same side.
-			//Hmm.. how shall I do that?
-			if(check & SCRN_CLIP_FLAGS) continue;
-			if(check & JUST_PORT_FLAGS) continue;
-		}
+		// DON'T TOUCH THIS. DO NOT RE-ORDER THE OPERATION.
+		// DO NOT TRY AND AVOID THIS CODE IF THERE ARE NO PORTALS ACTIVE.
+		// This is the fastest way. It avoids branches / cache dump and pipeline stall!!
+		volatile int * flag0 = (volatile int *)(((unsigned int)&ptv[0]->clipFlag)|UNCACHE);
+		volatile int * flag1 = (volatile int *)(((unsigned int)&ptv[1]->clipFlag)|UNCACHE);
+		volatile int * flag2 = (volatile int *)(((unsigned int)&ptv[2]->clipFlag)|UNCACHE);
+		volatile int * flag3 = (volatile int *)(((unsigned int)&ptv[3]->clipFlag)|UNCACHE);
+		volatile int check;
+		do{
+			check = *flag0 & *flag1 & *flag2 & *flag3;
+		}while((!(check & DSP_CLIP_CHECK)) && used_port_ct);
+		// DON'T TOUCH THIS. DO NOT RE-ORDER THE OPERATION.
+		if(check & SCRN_CLIP_FLAGS) continue;
+		if(used_port_ct && (check & JUST_PORT_FLAGS)) continue;
+		//////////////////////////////////////////////////////////////
 		// if((sector_number == 24 || sector_number == 4) && prtc < 25)
 		// {
 			// nbg_sprintf(5, 7+prtc, "clip(%x)", check);
 			// prtc++;
 		// }
+
+
 
 		
 		stv[0] = &viewspace_verts[tile->vertices[0]].pnt[X];
@@ -2168,7 +2166,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		// We are of course doing more total purges than we otherwise would, but the CPU shouldn't have to wait.
 		//
 		///////////////////////////////////////////
-		if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
+		if(lclSentPoly + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
 		lclTransPoly += sub_poly_cnt;
 		for(int j = 0; j < sub_poly_cnt; j++)
 		{
