@@ -899,7 +899,7 @@ void	subdivide_tile(short overwritten_polygon, short num_divisions, short total_
 		"mov.w r0,@%[ply_cnt];"
 		: 																//OUT
 		:	[set] "p" (&sub), [sub_pnt] "p" (subdivided_points), [pnt_cnt] "p" (&sub_vert_cnt), [ply_cnt] "p" (&sub_poly_cnt)	//IN
-		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "memory"		//CLOBBERS
+		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10"		//CLOBBERS
 	);
 	break;
 	case(SUBDIVIDE_Y):
@@ -963,7 +963,7 @@ void	subdivide_tile(short overwritten_polygon, short num_divisions, short total_
 		"mov.w r0,@%[ply_cnt];" //move sub_poly_cnt+1 to sub_poly_cnt
 		: 																//OUT
 		:	[set] "p" (&sub), [sub_pnt] "p" (subdivided_points), [pnt_cnt] "p" (&sub_vert_cnt), [ply_cnt] "p" (&sub_poly_cnt)	//IN
-		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "memory"		//CLOBBERS
+		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"		//CLOBBERS
 	);
 	break;
 	case(SUBDIVIDE_X):
@@ -1027,7 +1027,7 @@ void	subdivide_tile(short overwritten_polygon, short num_divisions, short total_
 		"mov.w r0,@%[ply_cnt];" //move sub_poly_cnt+1 to sub_poly_cnt
 		: 																//OUT
 		:	[set] "p" (&sub), [sub_pnt] "p" (subdivided_points), [pnt_cnt] "p" (&sub_vert_cnt), [ply_cnt] "p" (&sub_poly_cnt)	//IN
-		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "memory"		//CLOBBERS
+		:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"		//CLOBBERS
 	);
 	break;
 	default:
@@ -1105,11 +1105,6 @@ void	plane_rendering_with_subdivision(entity_t * ent, MATRIX * msMatrix)
 	Rendering Planes
 	Right now, this is slow. Very slow.
 	**/
-	
-int lclTransVerts = 0;
-int lclTransPoly = 0;
-int lclSentPoly = ssh2SentPolys[0];
-
 
 	int specific_texture = 0;
 	int dual_plane = 0;
@@ -1170,7 +1165,7 @@ for(unsigned int i = 0; i < mesh->nbPoint; i++)
 		screen_transform_buffer[i].clipFlag |= ((screen_transform_buffer[i].pnt[Z]) <= SUBDIVISION_NEAR_PLANE) ? CLIP_Z : screen_transform_buffer[i].clipFlag;
 
 }
-lclTransVerts += mesh->nbPoint;
+transVerts[0] += mesh->nbPoint;
 
 for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 {
@@ -1187,36 +1182,6 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	ptv[3] = &screen_transform_buffer[mesh->pltbl[i].vertices[3]];
 
 	if(ptv[0]->clipFlag & ptv[1]->clipFlag & ptv[2]->clipFlag & ptv[3]->clipFlag) continue;
-	
-	if(!(flags & GV_FLAG_DISPLAY)) continue;
-		
-	//////////////////////////////////////////////////////////////
-	// Screen-space back face culling segment. Will also avoid if the plane is flagged as dual-plane.
-	//////////////////////////////////////////////////////////////
-	if(flags & GV_FLAG_SINGLE)
-	{
-		dual_plane = 0;
-		//Why does this work? What is this doing?
-		//This is pretty much following Wikipedia's article on backface culling. Note the other method used in render.c kind of also does.
-		//The difference is this is view-space, but not screenspace.
-		//In screenspace, you can use a cross product to find the normal of the polygon. This fails for polygons distorted by the near plane.
-		//Instead, we can do the math in view-space. However, doing the math in view-space requires us to transform the normal.
-		//That is why this method is technically inferior, but it is a very similar idea: is the normal facing towards or away the polygon.
-		//In screen-space, that polygon in/out vector coincides with the screen's Z axis.
-		//In view-space, that polygon in/out vector coincides with the plane of the polygon. The normal, you understand?
-		//So we are just trying to find out if the normal, in VIEW-SPACE, is facing away or towards the polygon.
-		//If it is facing away, that polygon is therefore facing away from the perspective, and should be culled.
-		int t_norm[3] = {0, 0, 0};
-		t_norm[0] = fxdot(mesh->nmtbl[i], m0x);
-		t_norm[1] = fxdot(mesh->nmtbl[i], m1y);
-		t_norm[2] = fxdot(mesh->nmtbl[i], m2z);
-		int tdot = fxdot(t_norm, sub_transform_buffer[mesh->pltbl[i].vertices[0]]);
-		
-		if(tdot > 0) continue;
-	
-	} else {
-		dual_plane = 1;
-	}
 	
 	stv[0] = &sub_transform_buffer[mesh->pltbl[i].vertices[0]][X];
 	stv[1] = &sub_transform_buffer[mesh->pltbl[i].vertices[1]][X];
@@ -1248,7 +1213,36 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	subdivided_points[3][Y] = stv[3][Y];
 	subdivided_points[3][Z] = stv[3][Z];
 
-
+	if(!(flags & GV_FLAG_DISPLAY)) continue;
+		
+	//////////////////////////////////////////////////////////////
+	// Screen-space back face culling segment. Will also avoid if the plane is flagged as dual-plane.
+	//////////////////////////////////////////////////////////////
+	if(flags & GV_FLAG_SINGLE)
+	{
+		dual_plane = 0;
+		//Why does this work? What is this doing?
+		//This is pretty much following Wikipedia's article on backface culling. Note the other method used in render.c kind of also does.
+		//The difference is this is view-space, but not screenspace.
+		//In screenspace, you can use a cross product to find the normal of the polygon. This fails for polygons distorted by the near plane.
+		//Instead, we can do the math in view-space. However, doing the math in view-space requires us to transform the normal.
+		//That is why this method is technically inferior, but it is a very similar idea: is the normal facing towards or away the polygon.
+		//In screen-space, that polygon in/out vector coincides with the screen's Z axis.
+		//In view-space, that polygon in/out vector coincides with the plane of the polygon. The normal, you understand?
+		//So we are just trying to find out if the normal, in VIEW-SPACE, is facing away or towards the polygon.
+		//If it is facing away, that polygon is therefore facing away from the perspective, and should be culled.
+		int t_norm[3] = {0, 0, 0};
+		t_norm[0] = fxdot(mesh->nmtbl[i], m0x);
+		t_norm[1] = fxdot(mesh->nmtbl[i], m1y);
+		t_norm[2] = fxdot(mesh->nmtbl[i], m2z);
+		int tdot = fxdot(t_norm, stv[0]);
+		
+		if(tdot > 0) continue;
+	
+	} else {
+		dual_plane = 1;
+	}
+	
 	///////////////////////////////////////////
 	// Just a side note:
 	// Doing subdivision in screen-space **does not work**.
@@ -1314,7 +1308,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 			ssh2VertArea[v].clipFlag |= ((ssh2VertArea[v].pnt[Z]) <= SUBDIVISION_NEAR_PLANE) ? CLIP_Z : 0;
 			// clipping(&ssh2VertArea[v], USER_CLIP_INSIDE);
 		}
-		lclTransVerts += sub_vert_cnt;
+		transVerts[0] += sub_vert_cnt;
 	//Subdivision activation end stub
 	}
 	///////////////////////////////////////////
@@ -1324,11 +1318,12 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	//
 	///////////////////////////////////////////
 	if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
-	lclTransPoly += sub_poly_cnt;
+	transPolys[0] += sub_poly_cnt;
+	int lcl_snt_ply = ssh2SentPolys[0];
 	//Used to account for the texture # being offset when UV cut textures are generated
 	int texno_offset = ((mesh->attbl[i].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[i].texno;
 	unsigned short usedCMDCTRL = (flags & GV_FLAG_POLYLINE) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
-	int baseLuma = fxdot(mesh->nmtbl[i], active_lights[0].ambient_light);
+	int baseLuma = fxdot(mesh->nmtbl[i], active_lights[0].ambient_light) + active_lights[0].min_bright;
 	for(int j = 0; j < sub_poly_cnt; j++)
 	{
 		ptv[0] = &ssh2VertArea[subdivided_polygons[j][0]];
@@ -1384,7 +1379,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		// Using some approximation of an inverse squared law
 		// The position of the polygon is treated as the average of points 0 and 2.
 		///////////////////////////////////////////
-		luma = 0;
+		luma = baseLuma;
 		for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 		{
 			if(active_lights[l].pop == 1 && active_lights[l].bright)
@@ -1411,10 +1406,8 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		//	if(luma > 0) break; // Early exit
 		}
 		luma = (luma < 0) ? 0 : luma; 
-		luma += baseLuma;
 		//If the plane is dual-plane, add the absolute luma, instead of the signed luma.
 		luma = (dual_plane) ? JO_ABS(luma) : luma;
-		luma += active_lights[0].min_bright;
 		determine_colorbank(&colorBank, &luma);
 		//Shift the color bank code to the appropriate bits
 		colorBank<<=6;
@@ -1431,8 +1424,8 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		////////////////////////////////////////////////////////////////////////////////////
 		// SSH2 Set Command
 		////////////////////////////////////////////////////////////////////////////////////
-		SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lclSentPoly + MAX_MSH2_SENT_POLYS];
-		lclSentPoly++;
+		SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lcl_snt_ply + MAX_MSH2_SENT_POLYS];
+		lcl_snt_ply++;
 		
 		user_sprite->CTRL = usedCMDCTRL | flip;
 		user_sprite->LINK = 0x3000;
@@ -1456,13 +1449,12 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		user_sprite->NEXT=*Zentry; //Link current polygon to last entry at that Z distance in Zbuffer
 		*Zentry=(void*)user_sprite; //Make last entry at that Z distance this entry
 	}
+	ssh2SentPolys[0] = lcl_snt_ply;
 }
 	//////////////////////////////////////////////////////////////
 	// Planar polygon subdivision rendering end stub
 	//////////////////////////////////////////////////////////////
-	transVerts[0] += lclTransVerts;
-	transPolys[0] += lclTransPoly;
-	ssh2SentPolys[0] = lclSentPoly;
+
 }
 
 void	transform_verts_for_sector(int sector_number, MATRIX * msMatrix)
@@ -1654,7 +1646,7 @@ transVerts[0]+= sct->nbTileVert;
 	"mov.l @(20,%[clpSet]),r3;" //Move &mmtx[0] to r3 (from clpSet[5]) (Delayed Branch Execution)
 	: 																//OUT
 	:	[scrn_pnts] "p" (&screenspace_verts[0]), [sub_pnts] "p" (&viewspace_verts[0]), [zTbl] "p" (&zTable[0]), [sct] "p" (sct), [clpSet] "p" (&clip_settings[0]) //IN
-	:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "mach", "macl", "memory"										//CLOBBERS
+	:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "mach", "macl"										//CLOBBERS
 	); //5 input registers
 	
 	
@@ -1730,8 +1722,7 @@ void	draw_sector(int sector_number, int viewport_sector, MATRIX * msMatrix)
 		}while(!check && npCnt < 1000);
 	}
 
-	sct->ready_this_frame = 0;
-
+	
 	GVPLY * mesh = ent->pol;
 	
 	sub_poly_cnt = 0;
@@ -1865,9 +1856,7 @@ if(viewport_sector == sector_number || (offscreen_portals != used_port_ct) || (a
 	return;
 }
 
-int lclTransVerts = 0;
-int lclTransPoly = 0;
-int lclSentPoly = ssh2SentPolys[0];
+
 
 run_winder_prog(sct->nbTileVert, &used_port_ct, (void*)sct->scrnspace_tvtbl);
 
@@ -1946,8 +1935,6 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 	int texno_offset = ((mesh->attbl[alias].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[alias].texno;
 	unsigned short usedCMDCTRL = ((flags & GV_FLAG_POLYLINE)) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
 	
-	int baseLuma = fxdot(mesh->nmtbl[alias], active_lights[0].ambient_light);
-	
 	for(unsigned int i = 0; i < sct->nbTile[p]; i++)
 	{
 		_quad * tile = &sct->tltbl[sct->plStart[p] + i];
@@ -1964,29 +1951,26 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		//////////////////////////////////////////////////////////////
 		// This looks ugly, but I'm surprised it works... this is pretty efficient.
 		// (Hypothetically, anyway; that address calculation is probably pretty ugly)
-		if(used_port_ct)
-		{
-			volatile int * flag0 = (volatile int *)(((unsigned int)&ptv[0]->clipFlag)|UNCACHE);
-			volatile int * flag1 = (volatile int *)(((unsigned int)&ptv[1]->clipFlag)|UNCACHE);
-			volatile int * flag2 = (volatile int *)(((unsigned int)&ptv[2]->clipFlag)|UNCACHE);
-			volatile int * flag3 = (volatile int *)(((unsigned int)&ptv[3]->clipFlag)|UNCACHE);
-			volatile int check;
-			do{
-				check = *flag0 & *flag1 & *flag2 & *flag3;
-			}while((!(check & DSP_CLIP_CHECK)));
-			//Processing:
-			//The DSP applies clipFlags on a per-portal basis.
-			//What we want to do is clip the polygon out only if it is outside of *all* portals on the same side.
-			//Hmm.. how shall I do that?
-			if(check & SCRN_CLIP_FLAGS) continue;
-			if(check & JUST_PORT_FLAGS) continue;
-		}
+		volatile int * flag0 = (volatile int *)(((unsigned int)&ptv[0]->clipFlag)|UNCACHE);
+		volatile int * flag1 = (volatile int *)(((unsigned int)&ptv[1]->clipFlag)|UNCACHE);
+		volatile int * flag2 = (volatile int *)(((unsigned int)&ptv[2]->clipFlag)|UNCACHE);
+		volatile int * flag3 = (volatile int *)(((unsigned int)&ptv[3]->clipFlag)|UNCACHE);
+		volatile int check;
+		do{
+			check = *flag0 & *flag1 & *flag2 & *flag3;
+		}while((!(check & DSP_CLIP_CHECK)) && used_port_ct);
+		
 		// if((sector_number == 24 || sector_number == 4) && prtc < 25)
 		// {
 			// nbg_sprintf(5, 7+prtc, "clip(%x)", check);
 			// prtc++;
 		// }
-
+		//Processing:
+		//The DSP applies clipFlags on a per-portal basis.
+		//What we want to do is clip the polygon out only if it is outside of *all* portals on the same side.
+		//Hmm.. how shall I do that?
+		if(check & SCRN_CLIP_FLAGS) continue;
+		if(used_port_ct && (check & JUST_PORT_FLAGS)) continue;
 		
 		stv[0] = &viewspace_verts[tile->vertices[0]].pnt[X];
 		stv[1] = &viewspace_verts[tile->vertices[1]].pnt[X];
@@ -2040,7 +2024,6 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			ssh2VertArea[1].clipFlag = ptv[1]->clipFlag;
 			ssh2VertArea[2].clipFlag = ptv[2]->clipFlag;
 			ssh2VertArea[3].clipFlag = ptv[3]->clipFlag;
-
 			//Because I fucked up when transcribing the texture tables, we gotta -1.
 			used_textures[0] = mesh->attbl[alias].uv_id - 1;
 			//Subdivision disabled end stub
@@ -2150,9 +2133,9 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			"add #-16,r1;" //ssh2VertArea[v] = ssh2VertArea[v-1] (Delayed Branch Execution)
 			: 																//OUT
 			:	[scrn_pnts] "p" (&ssh2VertArea[0]), [sub_pnts] "p" (&subdivided_points[0]), [zTbl] "p" (&zTable[0]), [subCnt] "p" (&sub_vert_cnt), [clpSet] "p" (&clip_settings[0]) //IN
-			:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "mach", "macl", "memory"										//CLOBBERS
+			:	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "mach", "macl"										//CLOBBERS
 			); //5 input registers
-			lclTransVerts += sub_vert_cnt;
+			transVerts[0] += sub_vert_cnt;
 		//Subdivision activation end stub
 		}
 
@@ -2169,9 +2152,12 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		//
 		///////////////////////////////////////////
 		if(ssh2SentPolys[0] + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
-		lclTransPoly += sub_poly_cnt;
+		int baseLuma = fxdot(mesh->nmtbl[alias], active_lights[0].ambient_light) + active_lights[0].min_bright;
+		int lcl_snt_ply = ssh2SentPolys[0];
 		for(int j = 0; j < sub_poly_cnt; j++)
 		{
+			transPolys[0]++;
+			
 			/////////////////////////////////////////////////////
 			// Normal set (no testing used)
 			/////////////////////////////////////////////////////
@@ -2230,7 +2216,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			// Using some approximation of an inverse squared law
 			// The position of the polygon is treated as the average of points 0 and 2.
 			///////////////////////////////////////////
-			luma = 0;
+			luma = baseLuma;
 			for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 			{
 				if(active_lights[l].pop == 1 && active_lights[l].bright)
@@ -2257,10 +2243,8 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			//	if(luma > 0) break; // Early exit
 			}
 			luma = (luma < 0) ? 0 : luma; 
-			luma += baseLuma;
 			//If the plane is dual-plane, add the absolute luma, instead of the signed luma.
 			luma = (dual_plane) ? JO_ABS(luma) : luma;
-			luma += active_lights[0].min_bright;
 			determine_colorbank(&colorBank, &luma);
 			//Shift the color bank code to the appropriate bits
 			colorBank<<=6;
@@ -2276,8 +2260,8 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			////////////////////////////////////////////////////////////////////////////////////
 			// SSH2 Set Command
 			////////////////////////////////////////////////////////////////////////////////////
-			SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lclSentPoly + MAX_MSH2_SENT_POLYS];
-			lclSentPoly++;
+			SPRITE_T * user_sprite = (SPRITE_T *)&SpriteBuf[lcl_snt_ply + MAX_MSH2_SENT_POLYS];
+			lcl_snt_ply++;
 			
 			user_sprite->CTRL = usedCMDCTRL | flip;
 			user_sprite->LINK = 0x3000;
@@ -2305,13 +2289,13 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			user_sprite->NEXT=*Zentry; //Link current polygon to last entry at that Z distance in Zbuffer
 			*Zentry=(void*)user_sprite; //Make last entry at that Z distance this entry
 		}
-		
+		ssh2SentPolys[0] = lcl_snt_ply;
 	}
 
 }
-	transVerts[0] += lclTransVerts;
-	transPolys[0] += lclTransPoly;
-	ssh2SentPolys[0] = lclSentPoly;
+
+	sct->ready_this_frame = 0;
+
 }
 
 

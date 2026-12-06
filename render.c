@@ -160,6 +160,30 @@ void	setFramebufferEraseRegion(int xtl, int ytl, int xbr, int ybr)
 		}
 }
 
+
+FIXED	trans_pt_by_component(POINT ptx, FIXED * normal)
+{
+	volatile FIXED transPt;
+	asm(
+		"clrmac;"
+		"mov %[ptptr], r0;" //Moves pt ptr to discrete s to prevent the C-level variable from being modified.
+		"mov %[nmptr], r1;" //Calls the nmptr to a discrete  to "encourage" C to refresh the pointer every function call
+		"mac.l @r0+,@r1+;"	//Denoting @r0+ is "data pointed to by data in  r0, r0+=(sizeof(instr_depth))"
+		"mac.l @r0+,@r1+;"	//where instr_depth can be byte for mov.b , 2 bytes for mov.w, 4 bytes for mov.l
+		"mac.l @r0+,@r1+;"	//MAC also stands for "multiply and accumulate" - you can probably figure that one out
+		"sts MACH,r0;"		//This, by the way, is representative of matrix[comp] * pt ->
+		"sts MACL,%[ox];"	//e.g. matrix[X][X] * pt[X] + matrix[Y][X] * pt[Y] + matrix[Z][X] * pt[Z] + matrix[pos][X]
+		"xtrct r0,%[ox];"
+		"mov.l @r1,r0;"		//This last move and add is the matrix component position
+		"add r0,%[ox];"
+		: 	[ox] "=r" (transPt)							//OUT
+		:	[ptptr] "r" (ptx) ,	[nmptr] "r" (normal)	//IN
+		:	"r0" , "r1", "mach", "macl"					//CLOBBERS
+	);
+	return transPt;
+}							
+
+
 void		ssh2SetCommand(FIXED * p1, FIXED * p2, FIXED * p3, FIXED * p4, Uint16 cmdctrl,
                                 Uint16 cmdpmod, Uint16 cmdsrca, Uint16 cmdcolr,
                                 Uint16 cmdsize, Uint16 cmdgrda, FIXED drawPrty) {
@@ -220,14 +244,6 @@ inline void		msh2SetCommand(FIXED * p1, FIXED * p2, FIXED * p3, FIXED * p4, Uint
    user_sprite->DMMY=(drawPrty>>17);
    
 }
-
-
-
-
-
-
-
-
 #include "collision.h"
 void	collect_portals_from_sector(int sector_number, MATRIX * msMatrix, int * viewport_position)
 {
@@ -584,6 +600,117 @@ int		process_light(VECTOR lightAngle, FIXED * ambient_light, int * brightness_fl
 	return 0;
 }
 
+////////////////////////////
+// Light shade determinant function
+////////////////////////////
+inline void determine_colorbank(unsigned short * colorBank, int * luma)
+{
+	//The point of the shades:
+	// Shades are to follow a linear 2x scale
+	// These are the four palette sections
+	// 0: Overbright / Noon, direct sunlight
+	// 1: Daytime / Well-lit
+	// 2: Normal / Indoor light
+	// 3: Shade / Dim light
+	// Below this are MSB Shadow shades, which is half-luminance.
+	// Thus, the scale of brightness should be ->
+	// 0: 140% 4: 70%
+	// 1: 120% 5: 60%
+	// 2: 100% 6: 50%
+	// 3: 80%  7: 40%
+	// Follow that guide when creating palettes.
+	*colorBank = (*luma >= 262144) ? 0x0 : 0x1;
+	*colorBank = (*luma < 131072) ? 0x2 : *colorBank; 
+	*colorBank = (*luma < 65536) ? 0x3 : *colorBank; 
+	*colorBank = (*luma < 32768) ? 0x200 : *colorBank;
+	*colorBank = (*luma < 16384) ? 0x201 : *colorBank;
+	*colorBank = (*luma < 8196) ? 0x202 : *colorBank; 
+	*colorBank = (*luma < 4096) ? 0x203 : *colorBank; 
+}
+
+inline	void	depth_cueing(int * depth, int * cue)
+{
+	
+		*cue = (*depth - DEPTH_CUE_OFFSET) >> 23;
+		*cue = (*cue > 7) ? 7 : (*cue < 0) ? 0 : *cue;
+		*cue |= (*depth > DEPTH_CUE_OFFSET) ? 8 : 0;
+		*cue <<= 10;
+}
+
+inline	void	preclipping(vertex_t ** ptv, unsigned short * flip, unsigned short * pclp)
+{
+	
+		///////////////////////////////////////////
+		// *flipping polygon such that vertex 0 is on-screen, or disable pre-clipping
+		// Costs some CPU time, beware. Improves VDP1 performance, especially important for hi-res mode.
+		///////////////////////////////////////////
+ 		if( (ptv[0]->clipFlag & 12) ){ //Vertical *flip
+			//Incoming Arrangement:
+			// 0 - 1		^
+			//-------- Edge | Y-
+			// 3 - 2		|
+			// ("12" is both Y- and Y+ exit. Why: Dual-plane polygons
+            ptv[4] = ptv[3]; ptv[3] = ptv[0]; ptv[0] = ptv[4];
+            ptv[4] = ptv[1]; ptv[1] = ptv[2]; ptv[2] = ptv[4];
+            *flip ^= 1<<5; //sprite *flip value [v *flip]
+			//Outgoing Arrangement:
+			// 3 - 2		^
+			//-------- Edge | Y-
+			// 0 - 1		|
+			*pclp = 0;
+			return;
+		} 
+		if( (ptv[0]->clipFlag & 3) ){//H *flip 
+			//Incoming Arrangement:
+			//	0 | 1
+			//	3 | 2
+			//	 Edge  ---> X+
+			// ("3" is both X+ and X- screen exit). Why: dual-plane polygons
+            ptv[4] = ptv[1];  ptv[1]=ptv[0];  ptv[0] = ptv[4];
+            ptv[4] = ptv[2];  ptv[2]=ptv[3];  ptv[3] = ptv[4];
+            *flip ^= 1<<4; //sprite *flip value [h *flip]
+			//Outgoing Arrangement:
+			// 1 | 0
+			// 2 | 3
+			//	Edge	---> X+
+			*pclp = 0;
+			return;
+		} 
+		if( !((ptv[0]->clipFlag | ptv[1]->clipFlag | ptv[2]->clipFlag | ptv[3]->clipFlag) & SCRN_CLIP_FLAGS))
+		{
+			*pclp = VDP1_PRECLIPPING_DISABLE; //Preclipping Disable
+			return;
+		}
+		
+		//Alternate Clip Handling
+		// If NO CLIP FLAGS are high, disable preclipping.
+		// This improves VDP1 performance, at the cost of some CPU time. This cost is less than flipping the polygon.
+		//if( !((ptv[0]->clipFlag | ptv[1]->clipFlag | ptv[2]->clipFlag | ptv[3]->clipFlag) & SCRN_CLIP_FLAGS) )
+		//{
+		//	*pclp = VDP1_PRECLIPPING_DISABLE; //Preclipping Disable
+		//	return;
+		//}
+		
+		//In case no conditions were met, enable preclipping anyway.
+		//This is important; please don't blame it for a problem.
+			*pclp = 0;
+}
+
+////////////////////////////
+// Vertex clipping function helper
+// This isn't much more complicated than it has to be.
+////////////////////////////
+inline	void	clipping(vertex_t * pnt, short useClip)
+{
+        //Screen Clip Flags for on-off screen decimation
+		//No longer simplified....
+		pnt->clipFlag = ((pnt->pnt[X]) > vert_clip_x) ? SCRN_CLIP_X : 0; 
+		pnt->clipFlag |= ((pnt->pnt[X]) < vert_clip_nx) ? SCRN_CLIP_NX : pnt->clipFlag; 
+		pnt->clipFlag |= ((pnt->pnt[Y]) > vert_clip_y) ? SCRN_CLIP_Y : pnt->clipFlag;
+		pnt->clipFlag |= ((pnt->pnt[Y]) < vert_clip_ny) ? SCRN_CLIP_NY : pnt->clipFlag;
+		pnt->clipFlag ^= (useClip == USER_CLIP_OUTSIDE) ? pnt->clipFlag : 0; //Clip out/in setting
+		pnt->clipFlag |= ((pnt->pnt[Z]) <= NEAR_PLANE_DISTANCE) ? CLIP_Z : pnt->clipFlag;
+}
 
 ////////////////////////////
 // Setting User CLipping Coordinates
