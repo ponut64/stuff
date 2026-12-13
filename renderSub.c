@@ -616,17 +616,17 @@ void *	preprocess_planes_to_tiles_for_sector(_sector * sct, void * workAddress)
 	{
 		//First, check all vertices to see if this is a duplicate or not.
 		//Throw out the low order bits when doing this. Just cuz.
-
+		#define DEAD_VERT (0x8000000)
 		//In case of something found as a duplicate, it is marked with zero. This indicates a duplicate.
 		//We won't be adding this.
-		if(tile_vert_buf[i][X] == 0 && tile_vert_buf[i][Y] == 0 && tile_vert_buf[i][Z] == 0) continue;
+		if(tile_vert_buf[i][X] == DEAD_VERT && tile_vert_buf[i][Y] == DEAD_VERT && tile_vert_buf[i][Z] == DEAD_VERT) continue;
 		
 		for(unsigned int d = 0; d < sct->nbTileVert; d++)
 		{
 			//Don't mark the same vertex as a duplicate.
 			if(d == i) continue;
-			//In case of being marked with zero, it would have been a duplicate. Do not check it.
-			if(tile_vert_buf[d][X] == 0 && tile_vert_buf[d][Y] == 0 && tile_vert_buf[d][Z] == 0) continue;
+			//In case of being marked with DEAD_VERT, it would have been a duplicate. Do not check it.
+			if(tile_vert_buf[d][X] == DEAD_VERT && tile_vert_buf[d][Y] == DEAD_VERT && tile_vert_buf[d][Z] == DEAD_VERT) continue;
 			if((tile_vert_buf[i][X]>>16) == (tile_vert_buf[d][X]>>16) &&
 			(tile_vert_buf[i][Y]>>16) == (tile_vert_buf[d][Y]>>16) &&
 			(tile_vert_buf[i][Z]>>16) == (tile_vert_buf[d][Z]>>16))
@@ -643,9 +643,9 @@ void *	preprocess_planes_to_tiles_for_sector(_sector * sct, void * workAddress)
 				}
 				//Now we must denote the duplicate vertex so it is not added again.
 				//We will do this by zeroing it out.
-				tile_vert_buf[d][X] = 0;
-				tile_vert_buf[d][Y] = 0;
-				tile_vert_buf[d][Z] = 0;
+				tile_vert_buf[d][X] = DEAD_VERT;
+				tile_vert_buf[d][Y] = DEAD_VERT;
+				tile_vert_buf[d][Z] = DEAD_VERT;
 			}
 			
 		}
@@ -1327,15 +1327,16 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 	lclTransPoly += sub_poly_cnt;
 	//Used to account for the texture # being offset when UV cut textures are generated
 	int texno_offset = ((mesh->attbl[i].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[i].texno;
-	unsigned short usedCMDCTRL = (flags & GV_FLAG_POLYLINE) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
 	int baseLuma = fxdot(mesh->nmtbl[i], active_lights[0].ambient_light);
+
+	unsigned short usedCMDCTRL = (flags & GV_FLAG_POLYLINE) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
+	flags = (((flags & GV_FLAG_MESH)>>1) | ((flags & GV_FLAG_DARK)<<4))<<8;
 	for(int j = 0; j < sub_poly_cnt; j++)
 	{
 		ptv[0] = &ssh2VertArea[subdivided_polygons[j][0]];
 		ptv[1] = &ssh2VertArea[subdivided_polygons[j][1]];
 		ptv[2] = &ssh2VertArea[subdivided_polygons[j][2]];
 		ptv[3] = &ssh2VertArea[subdivided_polygons[j][3]];
-		flags = mesh->attbl[i].render_data_flags;
 		 int offScrn = (ptv[0]->clipFlag & ptv[1]->clipFlag & ptv[2]->clipFlag & ptv[3]->clipFlag);
 		///////////////////////////////////////////
 		// Z-Sorting Stuff	
@@ -1351,7 +1352,7 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		// These use UV-cut textures now, so it's like this.
 		///////////////////////////////////////////
 		specific_texture = texno_offset + used_textures[j];
-		specific_texture = (flags & GV_FLAG_ANIM) ? mesh->attbl[i].texno : specific_texture;
+		specific_texture = (mesh->attbl[i].render_data_flags & GV_FLAG_ANIM) ? mesh->attbl[i].texno : specific_texture;
 		//////////////////////////////////////////////////////////////
 		// Span Testing Polygons to have it draw fewer spans. This optimization seems to be needed only on small texels. In this case, we are only applying it to 8x8.
 		// When we apply the rotation to an affected polygon, we need to make sure we assign it an pre-anti-rotated texture.
@@ -1385,6 +1386,11 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		// The position of the polygon is treated as the average of points 0 and 2.
 		///////////////////////////////////////////
 		luma = 0;
+		int poly_center[3] = {
+			(subdivided_points[subdivided_polygons[j][0]][X] + subdivided_points[subdivided_polygons[j][2]][X])>>1,
+			(subdivided_points[subdivided_polygons[j][0]][Y] + subdivided_points[subdivided_polygons[j][2]][Y])>>1,
+			(subdivided_points[subdivided_polygons[j][0]][Z] + subdivided_points[subdivided_polygons[j][2]][Z])>>1
+		};
 		for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 		{
 			if(active_lights[l].pop == 1 && active_lights[l].bright)
@@ -1394,12 +1400,9 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 				//Each entry is 10-bit precise.
 				//The output for each entry is the dot product of the three entries divided into one (inverse).
 				
-				relative_light_pos[X] = (tx_light_pos[l][X] - ((subdivided_points[subdivided_polygons[j][0]][X]
-														+ subdivided_points[subdivided_polygons[j][2]][X])>>1))>>12;
-				relative_light_pos[Y] = (tx_light_pos[l][Y] - ((subdivided_points[subdivided_polygons[j][0]][Y]
-														+ subdivided_points[subdivided_polygons[j][2]][Y])>>1))>>12;
-				relative_light_pos[Z] = (tx_light_pos[l][Z] - ((subdivided_points[subdivided_polygons[j][0]][Z]
-														+ subdivided_points[subdivided_polygons[j][2]][Z])>>1))>>12;
+				relative_light_pos[X] = (tx_light_pos[l][X] - (poly_center[X]))>>12;
+				relative_light_pos[Y] = (tx_light_pos[l][Y] - (poly_center[Y]))>>12;
+				relative_light_pos[Z] = (tx_light_pos[l][Z] - (poly_center[Z]))>>12;
 				inverted_proxima = ((relative_light_pos[X] * relative_light_pos[X]) +
 									(relative_light_pos[Y] * relative_light_pos[Y]) +
 									(relative_light_pos[Z] * relative_light_pos[Z]))>>8;
@@ -1422,7 +1425,6 @@ for(unsigned int i = 0; i < mesh->nbPolygon; i++)
 		// the color for the draw command is defined by the draw command's "texno" or texture number data.
 		// this texture number data however is inserted in the wrong parts of the draw command to be the color.
 		// So here, we insert it into the correct place in the command table to be the drawn color.
-		flags = (((flags & GV_FLAG_MESH)>>1) | ((flags & GV_FLAG_DARK)<<4))<<8;
 		colorBank += (usedCMDCTRL == VDP1_BASE_CMDCTRL) ? 0 : mesh->attbl[i].texno;
 		
 		//depth cueing experiments
@@ -1610,10 +1612,11 @@ transVerts[0]+= sct->nbTileVert;
 	
 	"mov.l @r2,r7;" //Move sub_pnts[i][X] to r7
 	"dmuls.l r7,r6;" // pnt[X] * inverse_z -> MACH/MACL
+	"mov.l @%[clpSet],r3;" //Move clpSet[0] to r3 (TV_HALF_WIDTH)
 	"sts mach,r7;"	//we only want the upper 32 bits (screen coordinates)
 	"mov.l r7,@r1;" //Move pnt[X] to screen_transform_buffer.pnt[X]
 	
-	"mov.l @%[clpSet],r3;" //Move clpSet[0] to r3 (TV_HALF_WIDTH)
+
 	"cmp/gt r3,r7;" //Perform if(pnt[X] > TV_HALF_WIDTH), T = 1
 	"bf/s NOCLIPXA;" //If T = 0, do not clip X; jump ahead.
 	"add #-24,r8;" //sct->tvtbl[i+1] = sct->tvtbl[i-1] (Delayed Branch Execution)
@@ -1629,10 +1632,10 @@ transVerts[0]+= sct->nbTileVert;
 	"NOCLIPNXA:"
 
 	"dmuls.l r7,r6;" //pnt[Y] * inverse_z -> MACH/MACL
+	"mov.l @(8,%[clpSet]),r3;" //Move TV_HALF_HEIGHT from clpSet[2] to r3
 	"sts mach,r7;" //get upper 32 bits of that operation (should not be more than 16, to be fair)
 	"mov.l r7,@(4,r1);"//Move pnt[Y] to screen_transform_buffer.pnt[Y]
 	
-	"mov.l @(8,%[clpSet]),r3;" //Move TV_HALF_HEIGHT from clpSet[2] to r3
 	"cmp/gt r3,r7;" //Perform if(pnt[Y] > TV_HALF_HEIGHT), T = 1
 	"bf NOCLIPYA;" //If T = 0, do not clip X; jump ahead.
 	"mov #4,r3;" //Clobber R3; replace with constant #4 to represent SCRN_CLIP_Y
@@ -1944,10 +1947,9 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 	
 	//Used to account for the texture # being offset when UV cut textures are generated
 	int texno_offset = ((mesh->attbl[alias].texno - ent->base_texture) * UV_CUT_COUNT) + mesh->attbl[alias].texno;
-	unsigned short usedCMDCTRL = ((flags & GV_FLAG_POLYLINE)) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
-	
+	unsigned short usedCMDCTRL = (flags & GV_FLAG_POLYLINE) ? VDP1_POLYLINE_CMDCTRL : VDP1_BASE_CMDCTRL;
 	int baseLuma = fxdot(mesh->nmtbl[alias], active_lights[0].ambient_light);
-	
+	int vdp1_flags = (((flags & GV_FLAG_MESH)>>1) | ((flags & GV_FLAG_DARK)<<4))<<8;
 	for(unsigned int i = 0; i < sct->nbTile[p]; i++)
 	{
 		_quad * tile = &sct->tltbl[sct->plStart[p] + i];
@@ -2106,10 +2108,11 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			
 			"mov.l @r2,r7;" //Move sub_pnts[v][X] to r7
 			"dmuls.l r7,r6;" // pnt[X] * inverse_z -> MACH/MACL
+			"mov.l @%[clpSet],r3;" //Move clpSet[0] to r3 (TV_HALF_WIDTH)
 			"sts mach,r7;"	//we only want the upper 32 bits (screen coordinates)
 			"mov.l r7,@r1;" //Move pnt[X] to ssh2VertArea.pnt[X]
 			
-			"mov.l @%[clpSet],r3;" //Move clpSet[0] to r3 (TV_HALF_WIDTH)
+
 			"cmp/gt r3,r7;" //Perform if(pnt[X] > TV_HALF_WIDTH), T = 1
 			"bf NOCLIPX;" //If T = 0, do not clip X; jump ahead.
 			"mov #1,r3;" //Clobber R3; replace with constant #1 to represent SCRN_CLIP_X
@@ -2124,10 +2127,10 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			"NOCLIPNX:"
 			
 			"dmuls.l r7,r6;" //pnt[Y] * inverse_z -> MACH/MACL
+			"mov.l @(8,%[clpSet]),r3;" //Move TV_HALF_HEIGHT from clpSet[2] to r3
 			"sts mach,r7;" //get upper 32 bits of that operation (should not be more than 16, to be fair)
 			"mov.l r7,@(4,r1);"//Move pnt[Y] to ssh2VertArea.pnt[Y]
 			
-			"mov.l @(8,%[clpSet]),r3;" //Move TV_HALF_HEIGHT from clpSet[2] to r3
 			"cmp/gt r3,r7;" //Perform if(pnt[Y] > TV_HALF_HEIGHT), T = 1
 			"bf/s NOCLIPY;" //If T = 0, do not clip X; jump ahead. 
 			"add #-16,r2;" //subdivided_points[v] = subdivided_points[v-1] (Delayed Branch Execution)
@@ -2168,6 +2171,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		///////////////////////////////////////////
 		if(lclSentPoly + sub_poly_cnt > MAX_SSH2_SENT_POLYS) return;
 		lclTransPoly += sub_poly_cnt;
+
 		for(int j = 0; j < sub_poly_cnt; j++)
 		{
 			/////////////////////////////////////////////////////
@@ -2190,7 +2194,6 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 		
 			if(zDepthTgt < NEAR_PLANE_DISTANCE || zDepthTgt > FAR_PLANE_DISTANCE) continue;
 			
-
 			///////////////////////////////////////////
 			// These use UV-cut textures now, so it's like this.
 			///////////////////////////////////////////
@@ -2229,34 +2232,38 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			// The position of the polygon is treated as the average of points 0 and 2.
 			///////////////////////////////////////////
 			luma = 0;
+			
+			int poly_center[3] = {
+				(subdivided_points[subdivided_polygons[j][0]][X] + subdivided_points[subdivided_polygons[j][2]][X])>>1,
+				(subdivided_points[subdivided_polygons[j][0]][Y] + subdivided_points[subdivided_polygons[j][2]][Y])>>1,
+				(subdivided_points[subdivided_polygons[j][0]][Z] + subdivided_points[subdivided_polygons[j][2]][Z])>>1
+			};
 			for(int l = 0; l < MAX_DYNAMIC_LIGHTS; l++)
 			{
 				if(active_lights[l].pop == 1 && active_lights[l].bright)
 				{
-					//This should be tabled for speed.
-					//A 3D relative pos table should be used. 
-					//Each entry is 10-bit precise.
-					//The output for each entry is the dot product of the three entries divided into one (inverse).
 					
-					relative_light_pos[X] = (tx_light_pos[l][X] - ((subdivided_points[subdivided_polygons[j][0]][X]
-															+ subdivided_points[subdivided_polygons[j][2]][X])>>1))>>12;
-					relative_light_pos[Y] = (tx_light_pos[l][Y] - ((subdivided_points[subdivided_polygons[j][0]][Y]
-															+ subdivided_points[subdivided_polygons[j][2]][Y])>>1))>>12;
-					relative_light_pos[Z] = (tx_light_pos[l][Z] - ((subdivided_points[subdivided_polygons[j][0]][Z]
-															+ subdivided_points[subdivided_polygons[j][2]][Z])>>1))>>12;
+					//Based on the way this is written, the highest (valid) possible significant bit is 26. (1<<26).
+					//Thus, when we multiply and add that across with a right shift of 8, we are left with 21 significant bits.
+					//Therefore, to scale this down to 10 bits, we need to shift by 12 bits.
+					relative_light_pos[X] = (tx_light_pos[l][X] - (poly_center[X]))>>12;
+					relative_light_pos[Y] = (tx_light_pos[l][Y] - (poly_center[Y]))>>12;
+					relative_light_pos[Z] = (tx_light_pos[l][Z] - (poly_center[Z]))>>12;
+
 					inverted_proxima = ((relative_light_pos[X] * relative_light_pos[X]) +
 										(relative_light_pos[Y] * relative_light_pos[Y]) +
 										(relative_light_pos[Z] * relative_light_pos[Z]))>>8;
 
-					inverted_proxima = fxdiv(65536, inverted_proxima);
-							
-					luma += fxm(inverted_proxima, (int)active_lights[l].bright);
+					//Un-fixed maths. Shifted down to actual value later.
+					luma += (((unsigned short)ltbl[(inverted_proxima>>12)+1]) * active_lights[l].bright);
+
 				}
-			//	if(luma > 0) break; // Early exit
+
 			}
-			luma = (luma < 0) ? 0 : luma; 
+			//Shifts down now, after the adds in loop.
+			luma >>= 12;
 			luma += baseLuma;
-			//If the plane is dual-plane, add the absolute luma, instead of the signed luma.
+			//If the plane is dual-plane, add the absolute luma, instead of the signed luma. This is only relevant for directional light (sector / sun light).
 			luma = (dual_plane) ? JO_ABS(luma) : luma;
 			luma += active_lights[0].min_bright;
 			determine_colorbank(&colorBank, &luma);
@@ -2266,7 +2273,7 @@ for(unsigned int p = 0; p < sct->nbPolygon; p++)
 			// the color for the draw command is defined by the draw command's "texno" or texture number data.
 			// this texture number data however is inserted in the wrong parts of the draw command to be the color.
 			// So here, we insert it into the correct place in the command table to be the drawn color.
-			int vdp1_flags = (((flags & GV_FLAG_MESH)>>1) | ((flags & GV_FLAG_DARK)<<4))<<8;
+			
 			colorBank += (usedCMDCTRL == VDP1_BASE_CMDCTRL) ? 0 : mesh->attbl[alias].texno;
 			
 			//depth cueing experiments

@@ -405,6 +405,7 @@ typedef struct {
 	int * dir; //the direction out of the path step (may not be used)
 	short actorID; //the ID of the actor or actor group using this path
 	short winding; //Left or right winding for this path step
+	short size; //size of the path step
 	unsigned char fromSector; //sector to path from
 	unsigned char toSector; //sector to path to
 } _pathStep;
@@ -475,6 +476,7 @@ typedef struct {
 	short exceptionStep;
 	short health;
 	short maxHealth;
+	short actorID;
 	unsigned short attackedThisAnim;
 	unsigned short curSector;
 	unsigned short prevSector;

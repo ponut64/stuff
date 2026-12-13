@@ -15,6 +15,26 @@ void	init_ztable(void)
 	zTable[0] = zTable[1];
 }
 
+#define LIGHT_TABLE_SIZE (1<<10)
+void	init_light_table(void)
+{
+	
+	//What we really need to calculate is a 10-bit precise 1/scale table. Pretty simple, actually.
+	//The caveats are lining up the bit depth.
+	//Scale is to present a Q16.16 value being divided into the result.
+	//We uncache this because reads from this table will be sparse.
+	for(int i = 0; i < LIGHT_TABLE_SIZE; i++)
+	{
+					int scale = (i+1)<<16;
+	
+					int inverted_proxima = fxdiv(65536, scale);
+					inverted_proxima = JO_ABS(inverted_proxima);
+					ltbl[i] = inverted_proxima & 0xFFFF;
+
+	}
+	ltbl[0] = 0xFFFF;
+}
+
 void	init_lwram(void)
 {
 
@@ -36,6 +56,9 @@ void	init_lwram(void)
 	// Second buffer
 	dirtier_buf = lwram_ldptr;
 	lwram_ldptr += 65536; //sizeof buf
+	ltbl = (unsigned short *)(((unsigned int)lwram_ldptr)|UNCACHE);
+	init_light_table();
+	lwram_ldptr += LIGHT_TABLE_SIZE * sizeof(short);
 	//In LWRAM because why use HWRAM for it? // 8kb
 	pcoTexDefs = lwram_ldptr;
 	lwram_ldptr += sizeof(paletteCode) * (5 * 1024);

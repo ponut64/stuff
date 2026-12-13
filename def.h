@@ -284,6 +284,7 @@ extern POINT alwaysLow;
 extern void * HWRAM_ldptr;
 extern void * HWRAM_hldptr;
 extern int * zTable;
+extern unsigned short * ltbl;
 //System
 extern unsigned char * dirty_buf;
 extern unsigned char * dirtier_buf;

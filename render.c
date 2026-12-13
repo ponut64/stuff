@@ -462,6 +462,7 @@ int		process_light(VECTOR lightAngle, FIXED * ambient_light, int * brightness_fl
 					JO_ABS(wldPos[Y] - light_used->pos[Y]) +
 					JO_ABS(wldPos[Z] - light_used->pos[Z]);
 
+
 	
 		for(unsigned int i = 0; i < MAX_DYNAMIC_LIGHTS; i++)
 		{
@@ -486,6 +487,17 @@ int		process_light(VECTOR lightAngle, FIXED * ambient_light, int * brightness_fl
 				}
 				
 				}
+		}
+		
+		if(nearest_dot <= (16<<16))
+		{
+			//We're just really close to this light.
+			//Uh, I don't know what to do here. Just make the entity really bright somehow.
+			*brightness_floor = (int)(light_used->bright)<<4;
+			ambient_light[X] = 0;
+			ambient_light[Y] = 0;
+			ambient_light[Z] = 0;
+			return 0;
 		}
 		
 	//Set the ambient light

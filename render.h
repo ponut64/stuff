@@ -183,7 +183,7 @@ typedef struct {
 	FIXED * ambient_light;
 	int	pos[3];
 	int min_bright; // Flat amount of brightness to add (or subtract). Make note that it is shifted left once in post.
-	short bright; //(signed) brightness. You can unbright with a light source if this is negative.
+	unsigned short bright; //brightness.
 	unsigned short pop;
 } point_light;
 
@@ -474,7 +474,6 @@ static inline __attribute__((always_inline)) void	preclipping(vertex_t ** ptv, u
 //void	depth_cueing(int * depth, int * cue);
 static inline __attribute__((always_inline)) void	depth_cueing(int * depth, int * cue)
 {
-	
 		*cue = (*depth - DEPTH_CUE_OFFSET) >> 23;
 		*cue = (*cue > 7) ? 7 : (*cue < 0) ? 0 : *cue;
 		*cue |= (*depth > DEPTH_CUE_OFFSET) ? 8 : 0;

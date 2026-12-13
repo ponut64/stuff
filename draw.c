@@ -80,10 +80,12 @@ void	computeLight(void)
 	//{
 	
 	color_offset_vdp1_palette(globalColorOffset, &glblLightApply);
+	static int zero_light[3] = {0,0,0};
 	//Next, set the sun light.
 	scene_lights[0].pop = 1;
-	scene_lights[0].ambient_light = &sun_light[0];
+	scene_lights[0].ambient_light = &zero_light[0];
 	scene_lights[0].bright = 0;
+	scene_lights[0].min_bright = 0;
 	//////////////////////////////////////////////////////////////////////////////////////
 	//Set a test light at the player's position
 	// static int zero_light[3] = {0,0,0};

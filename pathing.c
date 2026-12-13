@@ -221,6 +221,9 @@ void	accumulate_path_node_count_for_sectors(void)
 			pathStackPtr += sct->paths[s].numNodes * sizeof(POINT);
 			sct->paths[s].dir = (VECTOR *)pathStackPtr;
 			pathStackPtr += sct->paths[s].numNodes * sizeof(VECTOR);
+			sct->paths[s].sizes = (short *)pathStackPtr;
+			pathStackPtr += sct->paths[s].numNodes * sizeof(short);
+			pathStackPtr = align_4(pathStackPtr);
 			//Initialize this memory (with an unlikely value)
 			for(int k = 0; k < sct->paths[s].numNodes; k++)
 			{
@@ -388,6 +391,12 @@ for(int s = 0; s < sct->nbAdjacent; s++)
 				sct->paths[s].nodes[num_paths][X] = guidance_point[X];
 				sct->paths[s].nodes[num_paths][Y] = guidance_point[Y];
 				sct->paths[s].nodes[num_paths][Z] = guidance_point[Z];
+				
+				int cfk[3] = {c_plane[fk][X] - c_plane[sk][X], c_plane[fk][Y] - c_plane[sk][Y], c_plane[fk][Z] - c_plane[sk][Z]};
+				
+				sct->paths[s].sizes[num_paths] = (short)(((int)crazy_length(cfk))>>17);
+				//Safety, in case it is too big.
+				sct->paths[s].sizes[num_paths] = (sct->paths[s].sizes[num_paths] > 256) ? 256 : sct->paths[s].sizes[num_paths];
 				//add a direction to the path node - first calculate a vector from guidance pt to center
 				normal_to_tc[X] = -((t_center[X] - (guidance_point[X]>>2))>>4);
 				normal_to_tc[Y] = -((t_center[Y] - (guidance_point[Y]>>2))>>4);
@@ -467,6 +476,8 @@ void	cross_compartment_path_nodes(int sector_num)
 			sct->paths[s].dir[original_ct+i][X] = -sct2->paths[bt].dir[i][X];
 			sct->paths[s].dir[original_ct+i][Y] = -sct2->paths[bt].dir[i][Y];
 			sct->paths[s].dir[original_ct+i][Z] = -sct2->paths[bt].dir[i][Z];
+			
+			sct->paths[s].sizes[original_ct+i] = sct2->paths[bt].sizes[i];
 		}
 		
 	}	
@@ -564,7 +575,7 @@ void	reconcile_pathing_lists(void)
 	_pathNodes * cpy = (_pathNodes*)dirty_buf;
 	cpy->dir = (POINT*)((unsigned int)dirty_buf + 1024);
 	cpy->nodes = (POINT*)((unsigned int)dirty_buf + 2048);
-	
+	cpy->sizes = (short*)((unsigned int)dirty_buf + 3048);
 	for(int i = 0; i < MAX_SECTORS; i++)
 	{
 		sct = &sectors[i];
@@ -604,6 +615,7 @@ void	reconcile_pathing_lists(void)
 			{
 				int * chk_pos = sct->paths[j].nodes[k];
 				int * chk_dir = sct->paths[j].dir[k];
+				short chk_size = sct->paths[j].sizes[k];
 				if(chk_pos[X] == -1 && chk_pos[Y] == -1 && chk_pos[Z] == -1) continue;
 				cpy->nodes[unduped_nodes][X] = chk_pos[X];
 				cpy->nodes[unduped_nodes][Y] = chk_pos[Y];
@@ -611,6 +623,7 @@ void	reconcile_pathing_lists(void)
 				cpy->dir[unduped_nodes][X] = chk_dir[X];
 				cpy->dir[unduped_nodes][Y] = chk_dir[Y];
 				cpy->dir[unduped_nodes][Z] = chk_dir[Z];
+				cpy->sizes[unduped_nodes] = chk_size;
 				unduped_nodes++;
 			}
 			sct->paths[j].numNodes = unduped_nodes;
@@ -621,6 +634,7 @@ void	reconcile_pathing_lists(void)
 			{
 				int * src_pos = cpy->nodes[k];
 				int * src_dir = cpy->dir[k];
+				short src_size = cpy->sizes[k];
 				
 				int * dst_pos = sct->paths[j].nodes[k];
 				int * dst_dir = sct->paths[j].dir[k];
@@ -631,6 +645,7 @@ void	reconcile_pathing_lists(void)
 				dst_dir[X] = src_dir[X];
 				dst_dir[Y] = src_dir[Y];
 				dst_dir[Z] = src_dir[Z];
+				sct->paths[j].sizes[k] = src_size;
 			}
 			
 		}
@@ -1074,6 +1089,7 @@ void	pathing_exception(int actor_id)
 	step->pos = act->exceptionPos;
 	step->dir = act->exceptionDir;
 	step->fromSector = act->curSector;
+	step->size = act->box->radius[Z];
 	step->toSector = act->curSector; //(may be incorrect)
 	step->actorID = actor_id;
 	pathStepHeap.numStepsUsed[actor_id] = act->exceptionStep;
@@ -1098,6 +1114,32 @@ void	runPath(int actor_id)
 	act->pathingFrom[X] = act->pos[X];
 	act->pathingFrom[Y] = act->pos[Y];
 	act->pathingFrom[Z] = act->pos[Z];
+	
+	//first a sanity check
+	//if sector A is adjacent to sector B, then our path table is one step
+	//but **ONLY** if a path exists from sector A to sector B
+	//This iteration is needed in case we are running path from a sector adjacent to the goal.
+	//Hypothetically, in use, one might expect to get line of sight to the goal before this mattered and start other activities (like attacking) before running more path logic.
+	if(pathing->count[act->curSector][act->goalSector])
+	{
+		for(int i = 0; i < sctA->nbAdjacent; i++)
+		{
+			if(sctA->pvs[i+1] == act->goalSector)
+			{
+				//the target sector was found as adjacent to the actor's current sector
+				//add this to the path table
+				stepList[1].fromSector = act->curSector;
+				stepList[1].toSector = act->goalSector;
+				_pathNodes * path = pathing->guides[act->curSector][act->goalSector][0];
+				stepList[1].pos = path[0].nodes[0];
+				stepList[1].dir = path[0].dir[0];
+				stepList[1].size = path[0].sizes[0];
+				stepList[1].actorID = actor_id;
+				act->curPathStep = 1;
+				return;
+			}
+		}
+	}
 	
 	int next_step = INVALID_SECTOR;
 	static int iterations = 0;
@@ -1131,26 +1173,31 @@ void	runPath(int actor_id)
 	//This is an oversimplification; we want to use the path node that is closest to the next path node down the list.
 	//However, due to the way the system is built, we don't know which sector is next right now. So we use the approx. closest.
 	_pathNodes * path = pathing->guides[cap_sct][next_step][0];
+	int wpos[3] = {-act->pos[X], -act->pos[Y], -act->pos[Z]};
+	int gpos[3] = {-act->pathGoal[X], -act->pathGoal[Y], -act->pathGoal[Z]};
 	int * active_node = path[0].nodes[0];
 	int * active_dir = path[0].dir[0];
+	short active_size = path[0].sizes[0];
 	if(path[0].numNodes > 1)
 	{
-		int cur_dist = approximate_distance(active_node, act->pos);
+		int cur_dist = approximate_distance(active_node, wpos) + approximate_distance(active_node, gpos);
 		int low_dist = cur_dist;
 		for(int j = 1; j < path[0].numNodes; j++)
 		{
-			cur_dist = approximate_distance(active_node, path[0].nodes[j]);
+			cur_dist = approximate_distance(active_node, path[0].nodes[j]) + approximate_distance(active_node, gpos);
 			//(yes the logic is inverted because the vector spaces are inverted)
-			if(cur_dist > low_dist)
+			if(cur_dist < low_dist)
 			{
 				active_node = path[0].nodes[j];
 				active_dir = path[0].dir[j];
+				active_size = path[0].sizes[j];
 				low_dist = cur_dist;
 			}
 		}
 	}
 	stepList[1].pos = active_node;
 	stepList[1].dir = active_dir;
+	stepList[1].size = active_size;
 	stepList[1].actorID = actor_id;
 	act->curPathStep = 1;
 }
@@ -1292,7 +1339,7 @@ void	checkInPathSteps(int actor_id)
 		act->pathTarget[Z] = levelPos[Z] + step->pos[Z];
 		
 		//iterate towards the step
-		act->info.flags.onPathNode += actorMoveToPos(act, act->pathTarget, act->movespeed, 64<<16);
+		act->info.flags.onPathNode = actorMoveToPos(act, act->pathTarget, act->movespeed, step->size<<16);
 		if(act->info.flags.movedUnrendered && act->info.flags.onPathNode)
 		{
 			//Dangerous unrendered sector manipulation.
@@ -1332,6 +1379,7 @@ void	checkInPathSteps(int actor_id)
 			step->fromSector = act->curSector;
 			step->toSector = lsSct; 
 			step->actorID = actor_id;
+			step->size = act->box->radius[Z]>>16;
 			step->winding = 0;
 			pathStepHeap.numStepsUsed[actor_id] = act->exceptionStep;
 			
@@ -1347,7 +1395,7 @@ void	checkInPathSteps(int actor_id)
 			act->pathTarget[X] = act->pathGoal[X];
 			act->pathTarget[Y] = act->pathGoal[Y];
 			act->pathTarget[Z] = act->pathGoal[Z];
-			act->atGoal = actorMoveToPos(act, act->pathTarget, act->movespeed, 64<<16);
+			act->atGoal = actorMoveToPos(act, act->pathTarget, act->movespeed, step->size<<16);
 		}
 		return;
 	}
@@ -1382,6 +1430,7 @@ void	findPathTo(int targetSector, int actor_id)
 	stepList[0].toSector = targetSector;
 	stepList[0].pos = &act->pathGoal[0];
 	stepList[0].dir = &act->dirUV[0];
+	stepList[0].size = 64;
 	stepList[0].actorID = actor_id;
 	*numSteps += 1;
 
@@ -1401,6 +1450,7 @@ void	findPathTo(int targetSector, int actor_id)
 				_pathNodes * path = pathing->guides[act->curSector][targetSector][0];
 				stepList[1].pos = path[0].nodes[0];
 				stepList[1].dir = path[0].dir[0];
+				stepList[1].size = path[0].sizes[0];
 				stepList[1].actorID = actor_id;
 				*numSteps += 1;
 				act->curPathStep = *numSteps;
@@ -1410,7 +1460,7 @@ void	findPathTo(int targetSector, int actor_id)
 	}
 	//Objective:
 	//Iterate through each adjacent sector to find the targetSector. 
-	//This process must be done in away where each iteration is limited such that every path is allowed to process up to the same limit.
+	//This process must be done in a way where each iteration is limited such that every path is allowed to process up to the same limit.
 	//This is so that the shortest path is found within the limit, which increases every iteration.
 	int next_step = INVALID_SECTOR;
 	static int iterations = 0;
@@ -1442,6 +1492,7 @@ void	findPathTo(int targetSector, int actor_id)
 	_pathNodes * path = pathing->guides[act->curSector][next_step][0];
 	stepList[1].pos = path[0].nodes[0];
 	stepList[1].dir = path[0].dir[0];
+	stepList[1].size = path[0].sizes[0];
 	stepList[1].actorID = actor_id;
 	*numSteps += 1;
 	act->curPathStep = *numSteps;

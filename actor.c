@@ -59,6 +59,10 @@ void	actorPopulateGoalInfo(_actor * act, int * goal, int target_sector)
 	act->pathingLatch = 0;
 	act->atGoal = 0;
 	
+	//Initializer.
+	_pathStep * stepList = &pathStepHeap.steps[act->actorID][0];
+	stepList[0].pos = act->pathTarget;
+	
 	act->goalSector = broad_phase_sector_finder(act->pathGoal, levelPos, &sectors[target_sector]);
 }
 
@@ -533,6 +537,7 @@ if(stator->status[3] != 'B')
 					centerDif[Y] = stator->nmtbl[i][Y];
 					centerDif[Z] = stator->nmtbl[i][Z];
 					actor_hit_wall(act, centerDif);
+					
 					if(stator->status[6] != 0)
 					{
 						//Collision belongs to an actor.
@@ -1252,6 +1257,7 @@ void	manage_actors(void)
 				makeBoundBox(&bound_box_starter, EULER_OPTION_XZY);
 				RBBs[objUP].boxID = act->boxID;
 				act->box = bound_box_starter.modified_box;
+				act->actorID = i;
 				////////////////////////////////////////////////////
 				//Set the box status. This branch of the logic dictates the box is:
 				// 1. Render-able
@@ -1276,6 +1282,7 @@ void	manage_actors(void)
 				objPREP[objUP] = act->entity_ID;
 				objUP++;
 			} else {
+				act->actorID = -1;
 				continue;
 			}
 			

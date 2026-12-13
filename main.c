@@ -10,9 +10,10 @@
 What's on my development iternerary?
 
 ->
-??? wtf is happening with the test map! fixed how it runs. But mednafen gets stuck at portal calculation! What's going on?
+if an object is a light emitter, it needs to be lit up. Maybe add a polygon preprocessor for really fkin bright, or just add an exceptor to light sources to make them as bright as the light.
+possibly spin off a min bright and store a pointer to it.
 
-	
+
 -> i think magical knife is more interesting than magical crystal in hand.
 
 -> I think the engine can handle changing level/texture data.
@@ -116,6 +117,7 @@ unsigned char * dirty_buf;
 unsigned char * dirtier_buf;
 
 int * zTable = (int *)NULL;
+unsigned short * ltbl = (unsigned short *)NULL;
 
 void * currentAddress;
 
@@ -273,7 +275,7 @@ void	load_test(void)
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"STARSTAN.GVP",		HWRAM_ldptr, &entities[11], GV_SORT_CEN, MODEL_TYPE_BUILDING, &entities[0]);
 	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"STRAN.GVP",		HWRAM_ldptr, &entities[15], GV_SORT_CEN, MODEL_TYPE_NORMAL, &entities[0]);
 
-	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"DOOM.GVP",		HWRAM_ldptr, &entities[WORLD_ENTITY_ID], 0, MODEL_TYPE_SECTORED, &entities[0]);
+	HWRAM_ldptr = gvLoad3Dmodel((Sint8*)"TMAP1.GVP",		HWRAM_ldptr, &entities[WORLD_ENTITY_ID], 0, MODEL_TYPE_SECTORED, &entities[0]);
 	nbg_sprintf(1, 7, "Sectors complete!");
 	// while(1)
 	// {

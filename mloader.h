@@ -94,6 +94,7 @@ typedef struct
 {
 	int z_plane;	//Boolean. 0 for far, 1 for near.
 	unsigned int size;
+	int min_bright;
 	short file_done;
 	short was_loaded_from_CD;
 	short base_texture;
@@ -112,9 +113,10 @@ typedef struct
 typedef struct {
 	VECTOR * dir; //Direction to face when moving through this node
 	POINT * nodes; //navigation nodes to another sector, given by entry in <paths> and sized by <numNodes> 
-	int numNodes; //number of navigation nodes to this particular adjacent sector, sizes <nnodes>
-	short fromSector;
-	short toSector;
+	short * sizes; //size of the path node (i.e. the safe distance at which you might reasonably be considered "on the node")
+	int		numNodes; //number of navigation nodes to this particular adjacent sector, sizes <nnodes>
+	short	fromSector;
+	short	toSector;
 } _pathNodes;
 
 typedef struct {
