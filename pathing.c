@@ -120,25 +120,61 @@ for(int s = 0; s < sct->nbAdjacent; s++)
 			normal_to_tc[Z] = 0;
 			
 			accurate_normalize(vector_to_tc, normal_to_tc);
-			//Method for detecting adjacency:
-			//Hooray, it's the edge-wind test again. We check if two vertices are within the original polygon being tested.
-			//If they are, they probably share an edge.
+			//Four possible edges are adjacent.
+			//Test them all.
+			//This logic chunk assigns which edge was adjacent (0->1, 1->2, 2->3, 3->0)
+			int fk = 0;
+			int sk = 0;
 			within_shape_ct = 0;
 			for(int k = 0; k < 4; k++)
 			{
-				//Aggravating Necessity: Push c_plane towards t_plane slightly
-				//This is so the chirality test does not fail
-				c_plane[k][X] -= normal_to_tc[X];
-				c_plane[k][Y] -= normal_to_tc[Y];
-				c_plane[k][Z] -= normal_to_tc[Z];
-				//I need to know *exactly* which edge is adjacent.
-				//I can do this by checking every vertex, and then seeing which pair is adjacent.
-				if(edge_wind_test(t_plane[0], t_plane[1], t_plane[2], t_plane[3], c_plane[k], N_Yn, 12))
+				switch(k)
+				{
+					case(0):
+					fk = 0;
+					sk = 1;
+					break;
+					case(1):
+					fk = 1;
+					sk = 2;
+					break;
+					case(2):
+					fk = 2;
+					sk = 3;
+					break;
+					case(3):
+					fk = 3;
+					sk = 0;
+					break;
+					default:
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[0], t_plane[1]))
 				{
 					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[1], t_plane[2]))
+				{
+					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[2], t_plane[3]))
+				{
+					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[3], t_plane[0]))
+				{
+					within_shape_ct++;
+					break;
 				}
 			}
-			if(within_shape_ct < 2) continue;
+			if(!within_shape_ct) continue;
 			
 			sct->paths[s].numNodes++;
 			sct->paths[s].fromSector = sector_id;
@@ -227,12 +263,12 @@ void	accumulate_path_node_count_for_sectors(void)
 			//Initialize this memory (with an unlikely value)
 			for(int k = 0; k < sct->paths[s].numNodes; k++)
 			{
-				sct->paths[s].nodes[k][X] = -1;
-				sct->paths[s].nodes[k][Y] = -1;
-				sct->paths[s].nodes[k][Z] = -1;
-				sct->paths[s].dir[k][X] = -1;
-				sct->paths[s].dir[k][Y] = -1;
-				sct->paths[s].dir[k][Z] = -1;
+				sct->paths[s].nodes[k][X] = DEAD_VERT;
+				sct->paths[s].nodes[k][Y] = DEAD_VERT;
+				sct->paths[s].nodes[k][Z] = DEAD_VERT;
+				sct->paths[s].dir[k][X] = DEAD_VERT;
+				sct->paths[s].dir[k][Y] = DEAD_VERT;
+				sct->paths[s].dir[k][Z] = DEAD_VERT;
 			}
 		}
 	}
@@ -268,7 +304,6 @@ void	buildSectorPathNodes(unsigned int sector_id)
 	int y_max = 0;
 	int within_span = 0;
 	int within_shape_ct = 0;
-	int vert_within_shape[4] = {0,0,0,0};
 	int guidance_point[3] = {0,0,0};
 	int num_paths = 0;
 	
@@ -338,49 +373,61 @@ for(int s = 0; s < sct->nbAdjacent; s++)
 			normal_to_tc[Z] = 0;
 			
 			accurate_normalize(vector_to_tc, normal_to_tc);
-			//Method for detecting adjacency:
-			//Hooray, it's the edge-wind test again. We check if two vertices are within the original polygon being tested.
-			//If they are, they probably share an edge.
-			within_shape_ct = 0;
-			for(int k = 0; k < 4; k++)
-			{
-				//Aggravating Necessity: Push c_plane towards t_plane slightly
-				//This is so the chirality test does not fail
-				c_plane[k][X] -= (normal_to_tc[X]);
-				c_plane[k][Y] -= (normal_to_tc[Y]);
-				c_plane[k][Z] -= (normal_to_tc[Z]);
-				vert_within_shape[k] = 0;
-				//I need to know *exactly* which edge is adjacent.
-				//I can do this by checking every vertex, and then seeing which pair is adjacent.
-				if(edge_wind_test(t_plane[0], t_plane[1], t_plane[2], t_plane[3], c_plane[k], N_Yn, 12))
-				{
-					within_shape_ct++;
-					vert_within_shape[k] = 1;
-				}
-			}
-			if(within_shape_ct < 2) continue;
-
+			//Four possible edges are adjacent.
+			//Test them all.
 			//This logic chunk assigns which edge was adjacent (0->1, 1->2, 2->3, 3->0)
 			int fk = 0;
 			int sk = 0;
-			if(vert_within_shape[0] && vert_within_shape[1])
+			within_shape_ct = 0;
+			for(int k = 0; k < 4; k++)
 			{
-				fk = 0;
-				sk = 1;
-			} else if(vert_within_shape[1] && vert_within_shape[2])
-			{
-				fk = 1;
-				sk = 2;
-			} else if(vert_within_shape[2] && vert_within_shape[3])
-			{
-				fk = 2;
-				sk = 3;
-			} else if(vert_within_shape[3] && vert_within_shape[0])
-			{
-				fk = 3;
-				sk = 0;
+				switch(k)
+				{
+					case(0):
+					fk = 0;
+					sk = 1;
+					break;
+					case(1):
+					fk = 1;
+					sk = 2;
+					break;
+					case(2):
+					fk = 2;
+					sk = 3;
+					break;
+					case(3):
+					fk = 3;
+					sk = 0;
+					break;
+					default:
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[0], t_plane[1]))
+				{
+					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[1], t_plane[2]))
+				{
+					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[2], t_plane[3]))
+				{
+					within_shape_ct++;
+					break;
+				}
+				
+				if(segment_line_fitting_function(c_plane[fk], c_plane[sk], t_plane[3], t_plane[0]))
+				{
+					within_shape_ct++;
+					break;
+				}
 			}
-			
+
 
 			if(within_shape_ct)
 			{
@@ -446,19 +493,19 @@ void	cross_compartment_path_nodes(int sector_num)
 			while(1);
 		}
 		
-		//All path nodes allocated are initialized at -1 in xyz of nodes and dir.
+		//All path nodes allocated are initialized at DEAD_VERT in xyz of nodes and dir.
 		//The system will note the accumulation of path nodes in the node count before it allocates memory for them.
 		//Because of this, even unpopulated intersections will come through to this point with at least 1 in addCt and originalCt.
 		//To detect if we are adding from an unpopulated interesection (e.g. sctA knew it had a path to sctB, but sctB did not),
 		//we thus must check to see if the node has been initialized yet or not.
 		//We have to do this because of the way the system checks for paths (by chirality checking floor vertices).
-		if((sct->paths[s].nodes[0][X] & sct->paths[s].nodes[0][Y] & sct->paths[s].nodes[0][Z]) == -1)
+		if((sct->paths[s].nodes[0][X] & sct->paths[s].nodes[0][Y] & sct->paths[s].nodes[0][Z]) == DEAD_VERT)
 		{
 			//(setting this to zero overwrites entry 0, which is uninitialized)
 			original_ct = 0;
 			//Now we need to check for an unpopulared intersection.
 			//In this case, the pathing system needs the number zeroed out such that it can quickly know there is no valid path.
-			if((sct2->paths[bt].nodes[0][X] & sct2->paths[bt].nodes[0][Y] & sct2->paths[bt].nodes[0][Z]) == -1)
+			if((sct2->paths[bt].nodes[0][X] & sct2->paths[bt].nodes[0][Y] & sct2->paths[bt].nodes[0][Z]) == DEAD_VERT)
 			{
 				sct->paths[s].numNodes = 0;
 				sct2->paths[bt].numNodes = 0;
@@ -598,14 +645,14 @@ void	reconcile_pathing_lists(void)
 					if(f == k) continue;
 					int * nxt_pos = sct->paths[j].nodes[f];
 					int dist = approximate_distance(chk_pos, nxt_pos);
-					if(nxt_pos[X] == -1 && nxt_pos[Y] == -1 && nxt_pos[Z] == -1) continue;
+					if(nxt_pos[X] == DEAD_VERT && nxt_pos[Y] == DEAD_VERT && nxt_pos[Z] == DEAD_VERT) continue;
 					if(dist < (64<<16))
 					{
 						//In this case, we've found a (positional) duplicate.
 						//Destroy the duplicate.
-						nxt_pos[X] = -1;
-						nxt_pos[Y] = -1;
-						nxt_pos[Z] = -1;
+						nxt_pos[X] = DEAD_VERT;
+						nxt_pos[Y] = DEAD_VERT;
+						nxt_pos[Z] = DEAD_VERT;
 					}
 				}
 			}
@@ -616,7 +663,7 @@ void	reconcile_pathing_lists(void)
 				int * chk_pos = sct->paths[j].nodes[k];
 				int * chk_dir = sct->paths[j].dir[k];
 				short chk_size = sct->paths[j].sizes[k];
-				if(chk_pos[X] == -1 && chk_pos[Y] == -1 && chk_pos[Z] == -1) continue;
+				if(chk_pos[X] == DEAD_VERT && chk_pos[Y] == DEAD_VERT && chk_pos[Z] == DEAD_VERT) continue;
 				cpy->nodes[unduped_nodes][X] = chk_pos[X];
 				cpy->nodes[unduped_nodes][Y] = chk_pos[Y];
 				cpy->nodes[unduped_nodes][Z] = chk_pos[Z];
@@ -1268,6 +1315,17 @@ void	checkInPathSteps(int actor_id)
 	//path steps
 	_pathStep * step;
 	
+	/*
+	Debug Print
+	*/
+		// _pathNodes * path = pathing->guides[act->curSector][you.curSector][0];
+	// for(int i = 0; i < pathing->count[act->curSector][you.curSector]; i++)
+	// {
+		// nbg_sprintf_decimal(1, 2+(i*3), path[0].nodes[i][X]);                     
+		// nbg_sprintf_decimal(1, 3+(i*3), path[0].nodes[i][Y]);                       
+		// nbg_sprintf_decimal(1, 4+(i*3), path[0].nodes[i][Z]);
+	// }
+	
 	if(act->exceptionTimer >= ACTOR_PATH_EXCEPTION_TIME && act->curPathStep > 0 && act->exceptionStep != INVALID_SECTOR)
 	{
 		//We will use the path checking function to evaluate the line-of-sight to the original path direction.
@@ -1496,6 +1554,8 @@ void	findPathTo(int targetSector, int actor_id)
 	stepList[1].actorID = actor_id;
 	*numSteps += 1;
 	act->curPathStep = *numSteps;
+	
+
 	
 	return;
 	

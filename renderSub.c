@@ -616,8 +616,7 @@ void *	preprocess_planes_to_tiles_for_sector(_sector * sct, void * workAddress)
 	{
 		//First, check all vertices to see if this is a duplicate or not.
 		//Throw out the low order bits when doing this. Just cuz.
-		#define DEAD_VERT (0x8000000)
-		//In case of something found as a duplicate, it is marked with zero. This indicates a duplicate.
+		//In case of something found as a duplicate, it is marked with DEAD_VERT. This indicates a duplicate.
 		//We won't be adding this.
 		if(tile_vert_buf[i][X] == DEAD_VERT && tile_vert_buf[i][Y] == DEAD_VERT && tile_vert_buf[i][Z] == DEAD_VERT) continue;
 		

@@ -48,6 +48,7 @@ void	quick_normalize(FIXED * vector_in, FIXED * vector_out);
 void	accurate_normalize(FIXED * vector_in, FIXED * vector_out);
 int		normalize_with_scale(FIXED * vector_in, FIXED * vector_out);
 int		line_intersection_function(FIXED * ptA, FIXED * vA, FIXED * ptB, FIXED * vB, FIXED * intersection);
+int		segment_line_fitting_function(int * ptA1, int * ptA2, int * ptB1, int * ptB2);
 void	fxcross(FIXED * vector1, FIXED * vector2, FIXED * output);
 Bool	isPointonSegment(FIXED * point, FIXED * start, FIXED * end, int tolerance);
 

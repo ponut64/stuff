@@ -678,7 +678,7 @@ void ssh2DrawModel(entity_t * ent) //Primary variable sorting rendering
 	int cue = 0;
 	if(ent->type != 'F') // 'F' for 'flat', no dynamic lighting applied.
 	{
-	bright = process_light(lightAngle, ambient_light, &ambient_bright, ent->prematrix, ent->type);
+	bright = process_light(lightAngle, ambient_light, &ambient_bright, ent->prematrix, ent->type); 
 	} else {
 	ambient_bright = active_lights[0].min_bright;
 	}

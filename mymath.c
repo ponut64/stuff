@@ -723,6 +723,41 @@ int	line_intersection_function(FIXED * ptA, FIXED * vA, FIXED * ptB, FIXED * vB,
 	return sclA;
 }
 
+//Tests if two line segments (ptA1->ptA2 and ptB1->ptB2) are parallel.
+//Then runs a simple test to see if one is on one another's segment.
+int segment_line_fitting_function(int * ptA1, int * ptA2, int * ptB1, int * ptB2)
+{
+	
+	int vnA12[3] = {ptA2[X] - ptA1[X], ptA2[Y] - ptA1[Y], ptA2[Z] - ptA1[Z]};
+	int vnB12[3] = {ptB2[X] - ptB1[X], ptB2[Y] - ptB1[Y], ptB2[Z] - ptB1[Z]};
+	
+	int crossAB[3] = {0,0,0};
+	
+	fxcross(vnA12, vnB12, crossAB);
+	
+	if(JO_ABS((crossAB[X] + crossAB[Y] + crossAB[Z])) < 1024)
+	{
+		//Why test every one?
+		//We don't know which segment envelopes the other; one might be waaay larger and we don't know if it is A or B.
+		if(isPointonSegment(ptB1, ptA1, ptA2, 0))
+		{
+			if(isPointonSegment(ptB2, ptA1, ptA2, 0))
+			{
+				return 1;
+			}
+		}
+		if(isPointonSegment(ptA1, ptB1, ptB2, 0))
+		{
+			if(isPointonSegment(ptA2, ptB1, ptB2, 0))
+			{
+				return 1;
+			}
+		}
+
+	}
+	return 0;
+}
+
 void	print_from_id(Uint8 normid, Uint8 spotX, Uint8 spotY)
 {
 	if(normid == N_Xp){

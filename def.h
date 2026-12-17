@@ -66,6 +66,8 @@
 #define EULER_OPTION_XZY	(0)
 #define EULER_OPTION_XYZ	(1)
 
+#define DEAD_VERT (0x8000000)
+
 //Structs
 
 typedef struct {

@@ -10,8 +10,15 @@
 What's on my development iternerary?
 
 ->
-if an object is a light emitter, it needs to be lit up. Maybe add a polygon preprocessor for really fkin bright, or just add an exceptor to light sources to make them as bright as the light.
-possibly spin off a min bright and store a pointer to it.
+lights far away from a sector should not be in that sector's light list.
+actually, lights far away from the player also shouldn't be, but we order light spawns by distance already.
+
+Tabling the Path Tables
+
+It should not cost that much memory; it will at worst be 64 x 64 entries and each sector can be 1 byte.
+Each entry just tells the actor what the next sector towards the goal is.
+I suppose I would like to store two possible paths at least.
+
 
 
 -> i think magical knife is more interesting than magical crystal in hand.
